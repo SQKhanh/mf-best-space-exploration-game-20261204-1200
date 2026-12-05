@@ -66,6 +66,10 @@ function packageSubmission(): void {
   if (dossierText.includes('[Cut at ')) {
     throw new Error('Dossier text exceeded text_max_bytes and was truncated');
   }
+  const textMatch = JSON.parse(dossierText).text as string;
+  if (Buffer.byteLength(textMatch, 'utf8') > 155000) {
+    throw new Error('Dossier text exceeded 155000 byte v2 target');
+  }
   writeFileSync(join(outRoot, 'dossier.json'), dossierBytes, { mode: 0o644 });
 
   console.log(

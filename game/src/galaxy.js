@@ -19,10 +19,11 @@ export const SITE_DEFINITIONS = [
     orbitRadius: 560,
     radius: 56,
     hasRings: true,
+    landable: true,
     palette: { core: '#3aa4d8', rim: '#a5ecff', glow: 'rgba(84, 206, 255, 0.32)', ring: '#78d8f7' },
     yields: { isotopes: 24, data: 38, fuel: 22, credits: 140 },
-    scanTag: 'CRYO-RINGED · DEUTERIUM RICH',
-    discoveryText: 'Ice-ring plumes harvested (+22 Δv Fuel, +24 Isotopes).',
+    scanTag: 'CRYO-RINGED · LANDABLE [L]',
+    discoveryText: '+22 Δv Fuel, +24 Isotopes from rings.',
     revealsId: 'obelisk-north',
   },
   {
@@ -36,10 +37,11 @@ export const SITE_DEFINITIONS = [
     orbitRadius: 500,
     radius: 36,
     hasRings: false,
+    landable: true,
     palette: { core: '#d95326', rim: '#ffbe6b', glow: 'rgba(255, 118, 48, 0.36)', fissure: '#ffd166' },
     yields: { alloys: 34, data: 28, credits: 120 },
-    scanTag: 'BASALT CRUST · TITANIUM VEINS',
-    discoveryText: 'Magma vent alloys extracted (+34 Alloys, +28 Data).',
+    scanTag: 'VOLCANIC FORGE · LANDABLE [L]',
+    discoveryText: '+34 Alloys, +28 Survey Data extracted.',
     revealsId: 'kestrel-hub',
   },
   {
@@ -69,10 +71,11 @@ export const SITE_DEFINITIONS = [
     orbitRadius: 670,
     radius: 46,
     hasRings: false,
+    landable: true,
     palette: { core: '#259e88', rim: '#88f7d9', glow: 'rgba(66, 224, 184, 0.30)', land: '#6ec47e' },
     yields: { isotopes: 18, data: 52, credits: 185 },
-    scanTag: 'OCEAN BIOSPHERE · BIO-SIGNAL',
-    discoveryText: 'Abyssal sonar logged exo-coral reef (+52 Data, +185 CR).',
+    scanTag: 'OCEAN BIOSPHERE · LANDABLE [L]',
+    discoveryText: 'Abyssal sonar logged (+52 Data, +185 CR).',
     revealsId: 'csv-meridien',
   },
   {
@@ -206,10 +209,11 @@ export const SITE_DEFINITIONS = [
     orbitRadius: 1410,
     radius: 38,
     hasRings: false,
+    landable: true,
     palette: { core: '#4d82cf', rim: '#cfe4ff', glow: 'rgba(116, 168, 248, 0.34)' },
     yields: { fuel: 38, isotopes: 30, data: 46, credits: 210 },
-    scanTag: 'COMET GEYSER · CRYO RESERVE',
-    discoveryText: 'Sub-surface geyser tapped (+38 Δv Fuel, +30 Isotopes).',
+    scanTag: 'COMET GEYSER · LANDABLE [L]',
+    discoveryText: 'Geyser tapped (+38 Δv Fuel, +30 ISO).',
     encounterType: 'geyser',
   },
   {
@@ -269,35 +273,70 @@ export function createHazardPockets(rng) {
 
 export function createStarBackdrop(rng) {
   const stars = [];
-  for (let i = 0; i < 360; i += 1) {
+  for (let i = 0; i < 400; i += 1) {
     stars.push({
       x: randomRange(rng, -2400, 2400),
       y: randomRange(rng, -2400, 2400),
-      size: i % 15 === 0 ? 2.4 : i % 4 === 0 ? 1.5 : 0.9,
+      size: i % 15 === 0 ? 2.5 : i % 4 === 0 ? 1.55 : 0.9,
       parallax: i % 3 === 0 ? 0.28 : i % 2 === 0 ? 0.52 : 0.82,
       tint: i % 7 === 0 ? '#ffd8a4' : i % 5 === 0 ? '#9de7ff' : '#e6f0ff',
-      alpha: randomRange(rng, 0.32, 0.95),
+      alpha: randomRange(rng, 0.35, 0.96),
       twinklePhase: randomRange(rng, 0, Math.PI * 2),
     });
   }
   const nebulae = [];
-  const hues = [
-    'rgba(32, 118, 168, 0.14)',
-    'rgba(22, 142, 138, 0.11)',
-    'rgba(196, 132, 54, 0.10)',
-    'rgba(48, 88, 156, 0.13)',
+  const innerHues = [
+    ['rgba(24, 168, 178, 0.20)', 'rgba(16, 88, 132, 0.06)'],
+    ['rgba(44, 138, 196, 0.18)', 'rgba(22, 72, 130, 0.05)'],
+    ['rgba(218, 152, 62, 0.15)', 'rgba(130, 74, 28, 0.04)'],
   ];
-  for (let i = 0; i < 18; i += 1) {
+  for (let i = 0; i < 16; i += 1) {
     const angle = randomRange(rng, 0, Math.PI * 2);
-    const dist = randomRange(rng, 260, 1650);
+    const dist = randomRange(rng, 220, 1180);
+    const pair = innerHues[i % innerHues.length];
     nebulae.push({
       x: Math.cos(angle) * dist,
       y: Math.sin(angle) * dist,
-      radius: randomRange(rng, 220, 440),
-      color: hues[i % hues.length],
+      radius: randomRange(rng, 250, 480),
+      color: pair[0],
+      edgeColor: pair[1],
+    });
+  }
+  // Crimson Heliopause Veil in the Outer Rim around the Astral Gate.
+  nebulae.push({
+    x: 1350,
+    y: -880,
+    radius: 560,
+    color: 'rgba(208, 56, 84, 0.28)',
+    edgeColor: 'rgba(92, 22, 58, 0.08)',
+  });
+  for (let i = 0; i < 8; i += 1) {
+    const angle = -0.58 + randomRange(rng, -0.9, 0.9);
+    const dist = randomRange(rng, 1280, 1760);
+    nebulae.push({
+      x: Math.cos(angle) * dist,
+      y: Math.sin(angle) * dist,
+      radius: randomRange(rng, 320, 540),
+      color: i % 2 === 0 ? 'rgba(204, 54, 78, 0.26)' : 'rgba(236, 122, 64, 0.20)',
+      edgeColor: 'rgba(84, 24, 58, 0.07)',
     });
   }
   return { stars, nebulae };
+}
+
+export function createAsteroidBelt(rng) {
+  const belt = [];
+  for (let i = 0; i < 140; i += 1) {
+    belt.push({
+      angle: randomRange(rng, 0, Math.PI * 2),
+      orbitRadius: randomRange(rng, 835, 955),
+      orbitSpeed: randomRange(rng, 0.004, 0.011),
+      size: i % 6 === 0 ? 3.2 : 1.7,
+      crystalline: i % 4 === 0,
+      alpha: randomRange(rng, 0.45, 0.92),
+    });
+  }
+  return belt;
 }
 
 /** Build the complete deterministic star sector for a given seed. */
@@ -306,6 +345,7 @@ export function generateStarSector(seed) {
   const sites = SITE_DEFINITIONS.map((def) => createCelestialSite(def, rng));
   const hazards = createHazardPockets(rng);
   const backdrop = createStarBackdrop(rng);
+  const asteroidBelt = createAsteroidBelt(rng);
 
   const star = {
     id: 'helios-a',
@@ -323,6 +363,7 @@ export function generateStarSector(seed) {
     sites,
     hazards,
     backdrop,
+    asteroidBelt,
     ringRadii: [600, 1080, 1540],
   };
 }

@@ -1,7 +1,7 @@
-// Main entry point for Heliopause: Deep Rim Survey.
-// Connects fixed-step simulation, keyboard/mouse controls, Web Audio, Canvas rendering, and ?shot= staging.
+// Main entry point for Heliopause: Deep Rim Survey v2.
+// Connects orbital flight, 6-wheel Surface Rover mode, Holo-Starchart, Web Audio, and ?shot= staging.
 
-import { generateStarSector, computeTransferRoute } from './galaxy.js';
+import { generateStarSector } from './galaxy.js';
 import { createExplorerShip, updateExplorerShip, plotTargetRoute } from './ship.js';
 import {
   createScannerState,
@@ -23,6 +23,18 @@ import {
   finishExpedition,
 } from './events.js';
 import { createSpaceAudioEngine } from './audio.js';
+import { bakeCelestialAtlas } from './celestial-art.js';
+import {
+  createSurfaceExpedition,
+  updateSurfaceRover,
+  triggerSeismicScan,
+  renderPlanetSurface,
+} from './surface-rover.js';
+import {
+  computeRouteOptions,
+  selectRouteVariant,
+  renderHoloStarchart,
+} from './route-planner.js';
 import {
   VIEWPORT,
   renderDeepSpaceBackdrop,
@@ -33,11 +45,12 @@ import {
   renderAstrolabeShip,
 } from './render-world.js';
 import {
+  getActiveHudRects,
   renderFlightHud,
   renderSurveyChronicle,
   renderSectorMinimap,
-  renderStartBriefing,
-  renderWaystationModal,
+  renderStartConsole,
+  renderSideEngineeringBay,
   renderEncounterModal,
   renderMissionDebrief,
 } from './render-hud.js';
@@ -55,7 +68,6 @@ const audio = createSpaceAudioEngine();
 
 let sim = createSimulation(seedParam);
 let hitboxes = [];
-let mapExpanded = false;
 let animTime = 0;
 
 const keysDown = new Set();
@@ -65,14 +77,16 @@ function createSimulation(seed) {
   const ship = createExplorerShip();
   const scanner = createScannerState();
   const events = createMissionEventsState();
+  const atlas = bakeCelestialAtlas(sector);
   return {
     seed,
     sector,
     ship,
     scanner,
     events,
+    atlas,
     particles: [],
-    cam: { x: ship.x, y: ship.y, zoom: 0.94 },
+    cam: { x: ship.x + 210, y: ship.y - 80, zoom: 0.90 },
   };
 }
 
@@ -83,8 +97,40 @@ function announceStatus(message) {
 function resetExpedition() {
   sim = createSimulation(seedParam);
   sim.events.screen = 'play';
-  mapExpanded = false;
   announceStatus('New expedition launched.');
+}
+
+function toggleRoverLanding() {
+  if (sim.events.screen === 'surface') {
+    sim.events.activeSurface = null;
+    sim.events.screen = 'play';
+    announceStatus('Ascended back to orbital flight.');
+    audio.playStationChime();
+    return;
+  }
+  if (sim.events.screen !== 'play') return;
+  const site = findNearestInteractable(sim.ship, sim.sector);
+  if (!site || !site.landable) {
+    recordDiscoveryEntry(
+      sim.scanner,
+      sim.events.elapsed,
+      'No Landing Zone',
+      'Fly near a landable world to deploy Rover.',
+      'info',
+    );
+    return;
+  }
+  sim.events.activeSurface = createSurfaceExpedition(site, sim.ship, sim.seed);
+  sim.events.screen = 'surface';
+  recordDiscoveryEntry(
+    sim.scanner,
+    sim.events.elapsed,
+    `Rover Deployed: ${site.name}`,
+    'Surface scan initiated.',
+    'discovery',
+  );
+  audio.playStationChime();
+  announceStatus(`Surface Rover deployed on ${site.name}.`);
 }
 
 function handleInteractAction() {
@@ -105,13 +151,13 @@ function handleInteractAction() {
     if (sim.ship.cargo.keys >= 3) {
       surveyCelestialSite(sim.ship, site, sim.sector, sim.scanner, sim.events.elapsed, sim.particles, audio);
       finishExpedition(sim.events, sim.ship, sim.sector, 'gate-victory', sim.scanner, audio);
-      announceStatus('Heliopause Astral Gate crossed!');
+      announceStatus('Heliopause Astral Gate awakened!');
     } else {
       recordDiscoveryEntry(
         sim.scanner,
         sim.events.elapsed,
         'Astral Gate Locked',
-        `Requires 3 Precursor Keys (${sim.ship.cargo.keys}/3 attuned).`,
+        `Requires 3 Precursor Keys (${sim.ship.cargo.keys}/3).`,
         'info',
       );
       announceStatus(`Astral Gate needs 3 keys (${sim.ship.cargo.keys}/3).`);
@@ -130,9 +176,7 @@ function handleInteractAction() {
   );
   if (res.surveyed) {
     announceStatus(`Surveyed ${site.name}.`);
-    if (site.encounterType) {
-      triggerSiteEncounter(sim.events, site);
-    }
+    if (site.encounterType) triggerSiteEncounter(sim.events, site);
   }
 }
 
@@ -145,11 +189,24 @@ function handleButtonAction(id) {
   } else if (id === 'restart') {
     resetExpedition();
   } else if (id === 'scan') {
-    triggerHarmonicScan(sim.ship, sim.scanner, audio);
+    if (sim.events.screen === 'surface' && sim.events.activeSurface) {
+      triggerSeismicScan(sim.events.activeSurface, audio);
+    } else {
+      triggerHarmonicScan(sim.ship, sim.scanner, audio);
+    }
   } else if (id === 'interact') {
     handleInteractAction();
+  } else if (id === 'rover' || id === 'ascend') {
+    toggleRoverLanding();
   } else if (id === 'map') {
-    mapExpanded = !mapExpanded;
+    if (sim.events.screen === 'play') sim.events.screen = 'starchart';
+    else if (sim.events.screen === 'starchart') sim.events.screen = 'play';
+  } else if (id === 'route') {
+    selectRouteVariant(sim.ship, sim.ship.routeMode === 'safe' ? 'fast' : 'safe');
+  } else if (id === 'route-safe') {
+    selectRouteVariant(sim.ship, 'safe');
+  } else if (id === 'route-fast') {
+    selectRouteVariant(sim.ship, 'fast');
   } else if (id === 'audio') {
     const muted = audio.toggleMute();
     announceStatus(muted ? 'Audio muted.' : 'Audio unmuted.');
@@ -168,6 +225,8 @@ function handleButtonAction(id) {
   } else if (id.startsWith('choice-')) {
     const idx = Number(id.slice('choice-'.length));
     resolveEncounterChoice(sim.events, sim.ship, idx, sim.scanner, audio);
+  } else if (id.startsWith('map-site:')) {
+    plotTargetRoute(sim.ship, id.slice('map-site:'.length));
   }
 }
 
@@ -198,21 +257,27 @@ function findClickedWorldSite(cx, cy) {
 }
 
 window.addEventListener('keydown', (ev) => {
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) {
+  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) {
     ev.preventDefault();
   }
   audio.unlock();
   keysDown.add(ev.code);
 
   if (sim.events.screen === 'start') {
-    if (ev.code === 'Enter' || ev.code === 'Space') {
-      handleButtonAction('launch');
-    }
+    if (ev.code === 'Enter' || ev.code === 'Space') handleButtonAction('launch');
     return;
   }
   if (sim.events.screen === 'end') {
-    if (ev.code === 'KeyR' || ev.code === 'Enter') {
-      resetExpedition();
+    if (ev.code === 'KeyR' || ev.code === 'Enter') resetExpedition();
+    return;
+  }
+  if (sim.events.screen === 'surface') {
+    if (ev.code === 'Space' && sim.events.activeSurface) {
+      triggerSeismicScan(sim.events.activeSurface, audio);
+    } else if (ev.code === 'KeyL' || ev.code === 'Escape') {
+      toggleRoverLanding();
+    } else if (ev.code === 'KeyV') {
+      handleButtonAction('audio');
     }
     return;
   }
@@ -221,10 +286,16 @@ window.addEventListener('keydown', (ev) => {
     else if (ev.code === 'KeyF') handleButtonAction('refuel');
     else if (ev.code === 'KeyT') handleButtonAction('trade');
     else if (ev.code === 'KeyX') handleButtonAction('extract');
+    else if (ev.code === 'Tab') handleButtonAction('route');
     else if (ev.code === 'Digit1') handleButtonAction('upgrade-0');
     else if (ev.code === 'Digit2') handleButtonAction('upgrade-1');
     else if (ev.code === 'Digit3') handleButtonAction('upgrade-2');
     else if (ev.code === 'Digit4') handleButtonAction('upgrade-3');
+    return;
+  }
+  if (sim.events.screen === 'starchart') {
+    if (ev.code === 'KeyM' || ev.code === 'Escape') handleButtonAction('map');
+    else if (ev.code === 'Tab') handleButtonAction('route');
     return;
   }
   if (sim.events.screen === 'encounter') {
@@ -236,7 +307,9 @@ window.addEventListener('keydown', (ev) => {
 
   if (ev.code === 'Space') triggerHarmonicScan(sim.ship, sim.scanner, audio);
   else if (ev.code === 'KeyE') handleInteractAction();
-  else if (ev.code === 'KeyM') mapExpanded = !mapExpanded;
+  else if (ev.code === 'KeyL') toggleRoverLanding();
+  else if (ev.code === 'KeyM') handleButtonAction('map');
+  else if (ev.code === 'Tab') handleButtonAction('route');
   else if (ev.code === 'KeyV') handleButtonAction('audio');
 });
 
@@ -270,6 +343,7 @@ function readActiveInput() {
     thrust: keysDown.has('KeyW') || keysDown.has('ArrowUp'),
     brake: keysDown.has('KeyS') || keysDown.has('ArrowDown'),
     boost: keysDown.has('ShiftLeft') || keysDown.has('ShiftRight'),
+    interact: keysDown.has('KeyE'),
   };
 }
 
@@ -278,8 +352,21 @@ function stepSimulation(dt) {
   for (let i = 0; i < sim.sector.sites.length; i += 1) {
     sim.sector.sites[i].rotation += sim.sector.sites[i].spinRate * dt;
   }
-  if (sim.events.screen === 'play') {
-    const input = readActiveInput();
+  const input = readActiveInput();
+
+  if (sim.events.screen === 'surface' && sim.events.activeSurface) {
+    audio.setThrust(false, false);
+    updateSurfaceRover(
+      sim.events.activeSurface,
+      input,
+      sim.ship,
+      sim.scanner,
+      sim.events.elapsed,
+      dt,
+      audio,
+    );
+    advanceMissionClock(sim.events, sim.ship, sim.sector, sim.scanner, dt, audio);
+  } else if (sim.events.screen === 'play') {
     updateExplorerShip(sim.ship, input, sim.sector, dt, sim.particles);
     audio.setThrust(sim.ship.thrusting, sim.ship.boosting);
     updateScanPulses(sim.scanner, sim.sector, sim.events.elapsed, dt, audio);
@@ -296,52 +383,65 @@ function stepSimulation(dt) {
     if (pt.life <= 0) sim.particles.splice(i, 1);
   }
 
-  const targetX = sim.events.screen === 'start' ? -120 : sim.ship.x;
-  const targetY = sim.events.screen === 'start' ? 40 : sim.ship.y;
+  const targetX = sim.events.screen === 'start' ? -240 : sim.ship.x;
+  const targetY = sim.events.screen === 'start' ? 20 : sim.ship.y;
   sim.cam.x += (targetX - sim.cam.x) * Math.min(1, dt * 5.5);
   sim.cam.y += (targetY - sim.cam.y) * Math.min(1, dt * 5.5);
 }
 
 function renderFrame() {
-  const { sector, ship, scanner, events, particles, cam } = sim;
+  const { sector, ship, scanner, events, particles, cam, atlas } = sim;
   const targetSite = sector.sites.find((s) => s.id === ship.targetId) || null;
-  const route = computeTransferRoute(ship, targetSite, sector.hazards);
+  const routeOptions = computeRouteOptions(ship, targetSite, sector, events);
   const nearestSite = findNearestInteractable(ship, sector);
-
-  renderDeepSpaceBackdrop(ctx, sector, cam, animTime);
-  renderTransferCorridor(ctx, ship, targetSite, route, cam);
-  renderCelestialSystem(ctx, sector, ship, cam, animTime);
-  renderHarmonicScans(ctx, scanner, cam);
-  renderSpaceParticles(ctx, particles, cam);
-  renderAstrolabeShip(ctx, ship, cam, animTime);
+  const hudRects = getActiveHudRects(events, scanner);
+  const gateAwakened = events.outcome === 'gate-victory';
 
   hitboxes = [];
-  if (events.screen === 'start') {
-    hitboxes.push(...renderStartBriefing(ctx, seedParam));
-  } else {
-    hitboxes.push(...renderFlightHud(ctx, ship, sector, events, route, nearestSite));
-    renderSurveyChronicle(ctx, scanner);
-    renderSectorMinimap(ctx, sector, ship, mapExpanded);
 
-    if (events.screen === 'dock' && events.dockedStation) {
-      hitboxes.push(...renderWaystationModal(ctx, ship, events.dockedStation));
-    } else if (events.screen === 'encounter' && events.activeEncounter) {
-      hitboxes.push(...renderEncounterModal(ctx, events.activeEncounter));
-    } else if (events.screen === 'end') {
-      hitboxes.push(...renderMissionDebrief(ctx, ship, sector, events));
+  if (events.screen === 'surface' && events.activeSurface) {
+    hitboxes.push(...renderPlanetSurface(ctx, events.activeSurface, ship, events, animTime));
+  } else if (events.screen === 'starchart') {
+    renderDeepSpaceBackdrop(ctx, sector, cam, animTime);
+    hitboxes.push(...renderHoloStarchart(ctx, sector, ship, events, routeOptions, { x: 18, y: 16, w: 1244, h: 768 }));
+  } else if (events.screen === 'dock' && events.dockedStation) {
+    renderDeepSpaceBackdrop(ctx, sector, cam, animTime);
+    hitboxes.push(...renderHoloStarchart(ctx, sector, ship, events, routeOptions, { x: 16, y: 16, w: 900, h: 768 }));
+    hitboxes.push(...renderSideEngineeringBay(ctx, ship, events.dockedStation));
+  } else {
+    renderDeepSpaceBackdrop(ctx, sector, cam, animTime);
+    renderTransferCorridor(ctx, ship, targetSite, routeOptions, cam, hudRects);
+    renderCelestialSystem(ctx, sector, ship, cam, animTime, atlas, gateAwakened, hudRects);
+    renderHarmonicScans(ctx, scanner, cam, hudRects);
+    renderSpaceParticles(ctx, particles, cam);
+    renderAstrolabeShip(ctx, ship, cam, animTime);
+
+    if (events.screen === 'start') {
+      hitboxes.push(...renderStartConsole(ctx, seedParam));
+    } else {
+      hitboxes.push(...renderFlightHud(ctx, ship, sector, events, routeOptions, nearestSite));
+      renderSurveyChronicle(ctx, scanner);
+      renderSectorMinimap(ctx, sector, ship, events);
+
+      if (events.screen === 'encounter' && events.activeEncounter) {
+        hitboxes.push(...renderEncounterModal(ctx, events.activeEncounter));
+      } else if (events.screen === 'end') {
+        hitboxes.push(...renderMissionDebrief(ctx, ship, sector, events));
+      }
     }
   }
 
   window.__HELIOPAUSE_STATE__ = {
     screen: events.screen,
+    sol: Math.round(events.elapsed),
+    sitesSurveyed: sector.sites.filter((s) => s.surveyed).length,
     x: Number(ship.x.toFixed(1)),
     y: Number(ship.y.toFixed(1)),
     fuel: Number(ship.fuel.toFixed(1)),
     hull: Number(ship.hull.toFixed(1)),
+    keys: ship.cargo.keys,
     pulses: scanner.pulses.length,
-    chronicle: scanner.chronicle.length,
-    mapExpanded,
-    targetId: ship.targetId,
+    routeMode: ship.routeMode,
   };
 }
 

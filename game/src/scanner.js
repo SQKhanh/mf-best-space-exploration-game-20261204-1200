@@ -8,7 +8,7 @@ export function createScannerState() {
       {
         sol: '00:00',
         title: 'Astrolabe-9 Undocked',
-        detail: 'Inner Ring charted. Scan with SPACE, Probe sites with E.',
+        detail: 'SPACE Scan · E Probe · L Deploy Rover.',
         tone: 'info',
       },
     ],
@@ -105,7 +105,7 @@ export function updateScanPulses(scanner, sector, elapsedSeconds, dt, audio) {
             scanner,
             elapsedSeconds,
             `Echo: ${site.name}`,
-            `${site.subtitle} plotted on sector map.`,
+            `${site.subtitle} charted on map.`,
             'echo',
           );
         }
@@ -188,7 +188,7 @@ export function surveyCelestialSite(ship, site, sector, scanner, elapsedSeconds,
     }
   }
 
-  const extra = revealedName ? ` Revealed ${revealedName}!` : '';
+  const extra = revealedName ? ` Signal: ${revealedName}` : '';
   recordDiscoveryEntry(
     scanner,
     elapsedSeconds,

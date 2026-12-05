@@ -38,3 +38,39 @@ export function randomChoice(rng, items) {
   if (!items || items.length === 0) return null;
   return items[Math.floor(rng() * items.length)];
 }
+
+function hashGrid(seed, ix, iy) {
+  let h = (seed ^ Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth 2D value noise in [0, 1] for deterministic planet textures and terrain. */
+export function valueNoise2D(seed, x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hashGrid(seed, ix, iy);
+  const b = hashGrid(seed, ix + 1, iy);
+  const c = hashGrid(seed, ix, iy + 1);
+  const d = hashGrid(seed, ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+/** Multi-octave fractal Brownian motion noise in [0, 1]. */
+export function fbmNoise2D(seed, x, y, octaves = 4) {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let freq = 1;
+  for (let i = 0; i < octaves; i += 1) {
+    sum += valueNoise2D(seed + i * 97, x * freq, y * freq) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2.02;
+  }
+  return norm > 0 ? sum / norm : 0;
+}

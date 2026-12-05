@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/SQKhanh/mf-best-space-exploration-game-20261204-1200/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 [![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/SQKhanh/mf-best-space-exploration-game-20261204-1200/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 
-**Heliopause: Deep Rim Survey** is a completely offline HTML5 Canvas space exploration game with Newtonian thrust and drift physics, active harmonic pulse scanning with spectrograph echoes, orbital drydock refueling and upgrades, interactive deep-space encounters, a tactical sector minimap, and procedural Web Audio.
+**Heliopause: Deep Rim Survey** is a completely offline HTML5 Canvas space exploration game with pre-baked 3D planet spheres, Newtonian thrust and drift physics, active harmonic pulse scanning, playable 6-wheel planetary surface rover expeditions, a tactical Holo-Starchart with Pulsar Tide route trade-offs, orbital drydock upgrades, and procedural Web Audio.
 
 ## Run it
 

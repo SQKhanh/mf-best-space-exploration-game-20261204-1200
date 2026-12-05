@@ -1,4 +1,12 @@
-// Multi-layer HTML5 Canvas renderer for the star sector, planets, stations, scan echoes, and ship.
+// Multi-layer HTML5 Canvas renderer for the star sector, 3D planets, stations, scan echoes, and ship.
+
+import {
+  renderNebulaVeils,
+  renderSolarProminences,
+  renderAsteroidBelt,
+  renderAstralGateAwakening,
+} from './celestial-art.js';
+import { predictInertialArc } from './ship.js';
 
 export const VIEWPORT = { width: 1280, height: 800 };
 
@@ -9,40 +17,35 @@ function worldToScreen(wx, wy, cam) {
   };
 }
 
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function isBoxBlockedByHud(box, hudRects) {
+  if (!hudRects) return false;
+  for (let i = 0; i < hudRects.length; i += 1) {
+    if (rectsOverlap(box, hudRects[i])) return true;
+  }
+  return false;
+}
+
 export function renderDeepSpaceBackdrop(ctx, sector, cam, time) {
   const grad = ctx.createRadialGradient(
-    VIEWPORT.width * 0.5,
+    VIEWPORT.width * 0.45,
     VIEWPORT.height * 0.48,
-    40,
+    50,
     VIEWPORT.width * 0.5,
     VIEWPORT.height * 0.5,
-    920,
+    980,
   );
-  grad.addColorStop(0, '#0c1c36');
-  grad.addColorStop(0.55, '#061022');
-  grad.addColorStop(1, '#02050d');
+  grad.addColorStop(0, '#0f2342');
+  grad.addColorStop(0.55, '#07142b');
+  grad.addColorStop(1, '#030814');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, VIEWPORT.width, VIEWPORT.height);
 
-  // Soft cosmic dust nebulae.
-  for (let i = 0; i < sector.backdrop.nebulae.length; i += 1) {
-    const neb = sector.backdrop.nebulae[i];
-    const sx = VIEWPORT.width * 0.5 + (neb.x - cam.x * 0.45) * cam.zoom;
-    const sy = VIEWPORT.height * 0.5 + (neb.y - cam.y * 0.45) * cam.zoom;
-    const sr = neb.radius * cam.zoom;
-    if (sx + sr < -40 || sx - sr > VIEWPORT.width + 40 || sy + sr < -40 || sy - sr > VIEWPORT.height + 40) {
-      continue;
-    }
-    const nGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
-    nGrad.addColorStop(0, neb.color);
-    nGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = nGrad;
-    ctx.beginPath();
-    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  renderNebulaVeils(ctx, sector, cam, VIEWPORT);
 
-  // Parallax starfield.
   for (let i = 0; i < sector.backdrop.stars.length; i += 1) {
     const st = sector.backdrop.stars[i];
     const px = ((st.x - cam.x * st.parallax) * cam.zoom + VIEWPORT.width * 3.5) % VIEWPORT.width;
@@ -56,28 +59,32 @@ export function renderDeepSpaceBackdrop(ctx, sector, cam, time) {
   }
   ctx.globalAlpha = 1;
 
-  // Cartographic orbital rings & sector labels.
+  // Cartographic orbital rings.
   const starPos = worldToScreen(0, 0, cam);
   const ringLabels = ['INNER SHOALS', 'VELA DRIFT', 'HELIOPAUSE RIM'];
   for (let i = 0; i < sector.ringRadii.length; i += 1) {
     const r = sector.ringRadii[i] * cam.zoom;
     ctx.save();
-    ctx.strokeStyle = 'rgba(116, 186, 232, 0.14)';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(116, 196, 245, 0.17)';
+    ctx.lineWidth = 1.2;
     ctx.setLineDash([7, 9]);
     ctx.beginPath();
     ctx.arc(starPos.x, starPos.y, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = 'rgba(148, 206, 242, 0.34)';
-    ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(ringLabels[i], starPos.x, starPos.y - r + 15);
+    const ly = starPos.y - r + 15;
+    if (starPos.x > 460 && starPos.x < 920 && ly > 72 && ly < 720) {
+      ctx.fillStyle = 'rgba(148, 212, 246, 0.38)';
+      ctx.font = '600 10.5px ui-monospace, SFMono-Regular, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(ringLabels[i], starPos.x, ly);
+    }
     ctx.restore();
   }
 
-  // Hazard pockets (ion storms & dust shoals).
+  renderAsteroidBelt(ctx, sector, cam, time, worldToScreen);
+
   for (let i = 0; i < sector.hazards.length; i += 1) {
     const hz = sector.hazards[i];
     const pos = worldToScreen(hz.x, hz.y, cam);
@@ -87,165 +94,68 @@ export function renderDeepSpaceBackdrop(ctx, sector, cam, time) {
     }
     const hGrad = ctx.createRadialGradient(pos.x, pos.y, r * 0.1, pos.x, pos.y, r);
     if (hz.kind === 'ion-storm') {
-      hGrad.addColorStop(0, 'rgba(64, 212, 235, 0.22)');
+      hGrad.addColorStop(0, 'rgba(64, 212, 235, 0.24)');
       hGrad.addColorStop(0.7, 'rgba(34, 130, 178, 0.11)');
       hGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     } else {
-      hGrad.addColorStop(0, 'rgba(196, 138, 66, 0.18)');
-      hGrad.addColorStop(0.7, 'rgba(128, 86, 44, 0.08)');
+      hGrad.addColorStop(0, 'rgba(214, 146, 72, 0.20)');
+      hGrad.addColorStop(0.7, 'rgba(138, 92, 44, 0.09)');
       hGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     }
     ctx.fillStyle = hGrad;
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.strokeStyle = hz.kind === 'ion-storm' ? 'rgba(104, 228, 248, 0.24)' : 'rgba(220, 166, 94, 0.20)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 6]);
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y, r * 0.88, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
   }
 }
 
-function drawCentralStar(ctx, star, cam, time) {
-  const pos = worldToScreen(star.x, star.y, cam);
-  const coreR = star.radius * cam.zoom;
-  const scoopR = star.scoopRadius * cam.zoom;
-
-  // Solar scoop harvest ring.
-  ctx.save();
-  ctx.strokeStyle = 'rgba(255, 206, 102, 0.25)';
-  ctx.lineWidth = 1.25;
-  ctx.setLineDash([5, 6]);
-  ctx.beginPath();
-  ctx.arc(pos.x, pos.y, scoopR, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Outer corona glow.
-  const corona = ctx.createRadialGradient(pos.x, pos.y, coreR * 0.4, pos.x, pos.y, scoopR * 1.12);
-  corona.addColorStop(0, 'rgba(255, 246, 206, 0.98)');
-  corona.addColorStop(0.32, 'rgba(255, 194, 78, 0.65)');
-  corona.addColorStop(0.62, 'rgba(244, 118, 36, 0.16)');
-  corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = corona;
-  ctx.beginPath();
-  ctx.arc(pos.x, pos.y, scoopR * 1.12, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Animated solar flare rays.
-  const flarePulse = 1 + Math.sin(time * 2.4) * 0.04;
-  const sphere = ctx.createRadialGradient(
-    pos.x - coreR * 0.22,
-    pos.y - coreR * 0.22,
-    coreR * 0.12,
-    pos.x,
-    pos.y,
-    coreR * flarePulse,
-  );
-  sphere.addColorStop(0, '#fffdf0');
-  sphere.addColorStop(0.65, '#ffcf5c');
-  sphere.addColorStop(1, '#f07b22');
-  ctx.fillStyle = sphere;
-  ctx.beginPath();
-  ctx.arc(pos.x, pos.y, coreR * flarePulse, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = 'rgba(255, 224, 150, 0.85)';
-  ctx.font = '700 12px ui-sans-serif, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('HELIOS-A · SOLAR SCOOP', pos.x, pos.y + coreR + 20);
-  ctx.restore();
-}
-
-function drawPlanetSphere(ctx, x, y, r, site, starDirX, starDirY) {
-  // Atmospheric halo.
-  const halo = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.65);
+function drawPlanetWithAtlas(ctx, x, y, r, site, atlas) {
+  const halo = ctx.createRadialGradient(x, y, r * 0.55, x, y, r * 1.72);
   halo.addColorStop(0, site.palette.glow);
   halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(x, y, r * 1.65, 0, Math.PI * 2);
+  ctx.arc(x, y, r * 1.72, 0, Math.PI * 2);
   ctx.fill();
 
-  // Back ring half if ringed.
   if (site.hasRings) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(site.ringTilt);
     ctx.strokeStyle = site.palette.ring || '#8ce2ff';
-    ctx.lineWidth = Math.max(3, r * 0.16);
+    ctx.lineWidth = Math.max(4, r * 0.18);
     ctx.globalAlpha = 0.45;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 2.05, r * 0.56, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(0, 0, r * 2.15, r * 0.58, 0, Math.PI, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Main planet body with star-facing lit side.
-  const litX = x + starDirX * r * 0.36;
-  const litY = y + starDirY * r * 0.36;
-  const bodyGrad = ctx.createRadialGradient(litX, litY, r * 0.14, x, y, r * 1.05);
-  bodyGrad.addColorStop(0, site.palette.rim);
-  bodyGrad.addColorStop(0.58, site.palette.core);
-  bodyGrad.addColorStop(1, '#09111f');
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = bodyGrad;
-  ctx.fill();
-  ctx.clip();
-
-  // Biome surface detail inside clipped sphere.
-  if (site.biome === 'cryo-ringed' || site.biome === 'comet') {
-    ctx.strokeStyle = 'rgba(218, 248, 255, 0.25)';
-    ctx.lineWidth = Math.max(2, r * 0.12);
-    for (let b = -2; b <= 2; b += 1) {
-      ctx.beginPath();
-      ctx.moveTo(x - r, y + b * r * 0.26);
-      ctx.quadraticCurveTo(x, y + b * r * 0.22 + 5, x + r, y + b * r * 0.26);
-      ctx.stroke();
-    }
-  } else if (site.biome === 'volcanic') {
-    ctx.strokeStyle = site.palette.fissure || '#ffd166';
-    ctx.lineWidth = 2;
+  const sprite = atlas ? atlas.get(site.id) : null;
+  if (sprite) {
+    const drawSize = r * (sprite.size / sprite.radius);
+    ctx.drawImage(sprite.canvas, x - drawSize * 0.5, y - drawSize * 0.5, drawSize, drawSize);
+  } else {
+    ctx.fillStyle = site.palette.core;
     ctx.beginPath();
-    ctx.moveTo(x - r * 0.65, y - r * 0.2);
-    ctx.lineTo(x - r * 0.1, y + r * 0.12);
-    ctx.lineTo(x + r * 0.52, y - r * 0.18);
-    ctx.moveTo(x - r * 0.2, y + r * 0.5);
-    ctx.lineTo(x + r * 0.24, y + r * 0.1);
-    ctx.stroke();
-  } else if (site.biome === 'oceanic') {
-    ctx.fillStyle = 'rgba(130, 224, 152, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(x - r * 0.22, y - r * 0.12, r * 0.36, r * 0.22, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(x + r * 0.28, y + r * 0.25, r * 0.28, r * 0.16, -0.3, 0, Math.PI * 2);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.restore();
 
-  // Front ring half.
   if (site.hasRings) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(site.ringTilt);
     ctx.strokeStyle = site.palette.ring || '#8ce2ff';
-    ctx.lineWidth = Math.max(3, r * 0.18);
-    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = Math.max(4, r * 0.2);
+    ctx.globalAlpha = 0.88;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 2.05, r * 0.56, 0, 0, Math.PI);
+    ctx.ellipse(0, 0, r * 2.15, r * 0.58, 0, 0, Math.PI);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.72, r * 0.44, 0, 0, Math.PI);
+    ctx.ellipse(0, 0, r * 1.78, r * 0.45, 0, 0, Math.PI);
     ctx.stroke();
     ctx.restore();
   }
@@ -256,31 +166,29 @@ function drawWaystation(ctx, x, y, r, site, time) {
   ctx.translate(x, y);
   ctx.rotate(site.rotation);
 
-  const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.8);
+  const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.9);
   glow.addColorStop(0, site.palette.glow);
   glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(0, 0, r * 1.8, 0, Math.PI * 2);
+  ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
   ctx.fill();
 
-  // Cross solar wings.
   ctx.fillStyle = '#294c7a';
   ctx.strokeStyle = '#70c4ff';
   ctx.lineWidth = 1.2;
-  ctx.fillRect(-r * 1.45, -4, r * 2.9, 8);
-  ctx.strokeRect(-r * 1.45, -4, r * 2.9, 8);
-  ctx.fillRect(-4, -r * 1.45, 8, r * 2.9);
-  ctx.strokeRect(-4, -r * 1.45, 8, r * 2.9);
+  ctx.fillRect(-r * 1.55, -4.5, r * 3.1, 9);
+  ctx.strokeRect(-r * 1.55, -4.5, r * 3.1, 9);
+  ctx.fillRect(-4.5, -r * 1.55, 9, r * 3.1);
+  ctx.strokeRect(-4.5, -r * 1.55, 9, r * 3.1);
 
-  // Octagonal docking ring.
   ctx.strokeStyle = site.palette.rim;
   ctx.lineWidth = 3;
   ctx.beginPath();
   for (let i = 0; i < 8; i += 1) {
     const ang = (i / 8) * Math.PI * 2;
-    const px = Math.cos(ang) * r * 0.82;
-    const py = Math.sin(ang) * r * 0.82;
+    const px = Math.cos(ang) * r * 0.84;
+    const py = Math.sin(ang) * r * 0.84;
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
@@ -289,7 +197,6 @@ function drawWaystation(ctx, x, y, r, site, time) {
   ctx.fill();
   ctx.stroke();
 
-  // Blinking docking beacon.
   const beaconOn = Math.sin(time * 5) > -0.2;
   ctx.fillStyle = beaconOn ? '#ffd166' : '#5e4b22';
   ctx.beginPath();
@@ -313,44 +220,19 @@ function drawSpecialSite(ctx, x, y, r, site, time) {
   if (site.biome === 'obelisk') {
     ctx.rotate(time * 0.45);
     ctx.strokeStyle = site.palette.rim;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.fillStyle = '#0e3642';
     ctx.beginPath();
-    ctx.moveTo(0, -r * 0.95);
-    ctx.lineTo(r * 0.65, 0);
-    ctx.lineTo(0, r * 0.95);
-    ctx.lineTo(-r * 0.65, 0);
+    ctx.moveTo(0, -r * 0.98);
+    ctx.lineTo(r * 0.66, 0);
+    ctx.lineTo(0, r * 0.98);
+    ctx.lineTo(-r * 0.66, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
     ctx.fillStyle = '#9effef';
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (site.biome === 'gate') {
-    ctx.rotate(time * 0.25);
-    ctx.strokeStyle = '#ffd166';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#58f0e0';
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([12, 8]);
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.24, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    const core = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 0.72);
-    core.addColorStop(0, '#fffbe0');
-    core.addColorStop(0.5, 'rgba(84, 240, 224, 0.75)');
-    core.addColorStop(1, 'rgba(24, 80, 120, 0)');
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
     ctx.fill();
   } else if (site.biome === 'crystal') {
     for (let i = 0; i < 6; i += 1) {
@@ -367,7 +249,6 @@ function drawSpecialSite(ctx, x, y, r, site, time) {
       ctx.restore();
     }
   } else {
-    // Derelict survey ship wreck.
     ctx.rotate(site.rotation);
     ctx.fillStyle = '#5c6e85';
     ctx.strokeStyle = '#c4d8ee';
@@ -389,46 +270,51 @@ function drawSpecialSite(ctx, x, y, r, site, time) {
   ctx.restore();
 }
 
-export function renderCelestialSystem(ctx, sector, ship, cam, time) {
-  drawCentralStar(ctx, sector.star, cam, time);
+export function renderCelestialSystem(ctx, sector, ship, cam, time, atlas, gateAwakened, hudRects) {
+  renderSolarProminences(ctx, sector.star, cam, time, worldToScreen);
+  const starPos = worldToScreen(sector.star.x, sector.star.y, cam);
+  const starLabelBox = { x: starPos.x - 85, y: starPos.y + sector.star.radius * cam.zoom + 8, w: 170, h: 20 };
+  if (!isBoxBlockedByHud(starLabelBox, hudRects)) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 224, 150, 0.88)';
+    ctx.font = '700 11.5px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('HELIOS-A · SOLAR SCOOP', starPos.x, starLabelBox.y + 12);
+    ctx.restore();
+  }
 
   for (let i = 0; i < sector.sites.length; i += 1) {
     const site = sector.sites[i];
     const pos = worldToScreen(site.x, site.y, cam);
     const r = site.radius * cam.zoom;
-    if (pos.x + r * 3 < -40 || pos.x - r * 3 > VIEWPORT.width + 40 || pos.y + r * 3 < -40 || pos.y - r * 3 > VIEWPORT.height + 40) {
+    if (pos.x + r * 3.5 < -40 || pos.x - r * 3.5 > VIEWPORT.width + 40 || pos.y + r * 3.5 < -40 || pos.y - r * 3.5 > VIEWPORT.height + 40) {
       continue;
     }
 
-    const toStarDist = Math.max(1, Math.hypot(site.x, site.y));
-    const starDirX = -site.x / toStarDist;
-    const starDirY = -site.y / toStarDist;
-
     if (site.biome === 'waystation') {
       drawWaystation(ctx, pos.x, pos.y, r, site, time);
-    } else if (site.biome === 'obelisk' || site.biome === 'gate' || site.biome === 'crystal' || site.biome === 'derelict') {
+    } else if (site.biome === 'gate') {
+      renderAstralGateAwakening(ctx, pos, r, ship.cargo.keys, gateAwakened, cam, time);
+    } else if (site.biome === 'obelisk' || site.biome === 'crystal' || site.biome === 'derelict') {
       drawSpecialSite(ctx, pos.x, pos.y, r, site, time);
     } else {
-      drawPlanetSphere(ctx, pos.x, pos.y, r, site, starDirX, starDirY);
+      drawPlanetWithAtlas(ctx, pos.x, pos.y, r, site, atlas);
     }
 
-    // Answering radar echo ripple when pinged.
     if (site.echoTimer > 0) {
       const progress = 1 - (site.echoTimer % 1.4) / 1.4;
       const echoR = r * (1.2 + progress * 1.45);
       ctx.save();
       ctx.strokeStyle = site.echoColor;
       ctx.globalAlpha = Math.max(0.15, (1 - progress) * 0.85);
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, echoR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Target selection bracket.
-    const isTarget = ship.targetId === site.id;
-    if (isTarget) {
+    if (ship.targetId === site.id) {
       ctx.save();
       ctx.strokeStyle = '#6cf7ff';
       ctx.lineWidth = 1.8;
@@ -451,61 +337,72 @@ export function renderCelestialSystem(ctx, sector, ship, cam, time) {
       ctx.restore();
     }
 
-    // Site nameplate + surveyed status dot.
-    ctx.save();
-    ctx.font = '700 12px ui-sans-serif, system-ui, sans-serif';
-    ctx.textAlign = 'center';
     const labelY = pos.y + r + (site.hasRings ? 24 : 18);
-    ctx.fillStyle = site.discovered ? '#eef6ff' : 'rgba(180, 210, 240, 0.55)';
-    const title = site.discovered ? site.name : 'Uncharted Signal';
-    ctx.fillText(title, pos.x, labelY);
+    const labelBox = { x: pos.x - 86, y: labelY - 12, w: 172, h: 30 };
+    if (!isBoxBlockedByHud(labelBox, hudRects)) {
+      ctx.save();
+      ctx.font = '700 12px ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = site.discovered ? '#eef6ff' : 'rgba(180, 210, 240, 0.55)';
+      ctx.fillText(site.discovered ? site.name : 'Uncharted Signal', pos.x, labelY);
 
-    ctx.font = '500 10.5px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillStyle = site.surveyed ? '#68f0b8' : site.kind === 'station' ? '#ffd166' : 'rgba(155, 205, 245, 0.8)';
-    const sub = site.surveyed ? 'SURVEYED ✓' : site.discovered ? site.subtitle.toUpperCase() : 'SCAN WITH SPACE';
-    ctx.fillText(sub, pos.x, labelY + 14);
-    ctx.restore();
+      ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillStyle = site.surveyed ? '#68f0b8' : site.landable ? '#7bf5e2' : site.kind === 'station' ? '#ffd166' : 'rgba(155, 205, 245, 0.82)';
+      const sub = site.surveyed
+        ? (site.landable ? 'SURVEYED · ROVER [L]' : 'SURVEYED ✓')
+        : site.discovered
+          ? site.subtitle.toUpperCase()
+          : 'SCAN WITH SPACE';
+      ctx.fillText(sub, pos.x, labelY + 14);
+      ctx.restore();
+    }
   }
 }
 
-export function renderTransferCorridor(ctx, ship, targetSite, route, cam) {
-  if (!targetSite || !route) return;
+export function renderTransferCorridor(ctx, ship, targetSite, routeOptions, cam, hudRects) {
+  if (!targetSite || !routeOptions) return;
   const start = worldToScreen(ship.x, ship.y, cam);
   const end = worldToScreen(targetSite.x, targetSite.y, cam);
+  const active = ship.routeMode === 'fast' ? routeOptions.fast : routeOptions.safe;
 
   ctx.save();
-  ctx.strokeStyle = route.hazardCrossing ? 'rgba(255, 180, 82, 0.65)' : 'rgba(94, 232, 255, 0.55)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = ship.routeMode === 'fast' ? 'rgba(255, 176, 92, 0.65)' : 'rgba(92, 244, 228, 0.60)';
+  ctx.lineWidth = 2.1;
   ctx.setLineDash([8, 7]);
   ctx.beginPath();
   ctx.moveTo(start.x, start.y);
-  ctx.lineTo(end.x, end.y);
+  if (ship.routeMode === 'safe') {
+    const ctrl = worldToScreen(routeOptions.safe.ctrlX, routeOptions.safe.ctrlY, cam);
+    ctx.quadraticCurveTo(ctrl.x, ctrl.y, end.x, end.y);
+  } else {
+    ctx.lineTo(end.x, end.y);
+  }
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Midpoint route Δv & ETA badge (only when ship and target have room between them).
   const screenDist = Math.hypot(end.x - start.x, end.y - start.y);
   const mx = (start.x + end.x) * 0.5;
   const my = (start.y + end.y) * 0.5;
-  if (screenDist > 210 && mx > 180 && mx < VIEWPORT.width - 180 && my > 90 && my < VIEWPORT.height - 90) {
-    const label = `${route.targetName} · -${route.estimatedDeltaV} Δv · ${route.etaSeconds}s`;
+  const pillBox = { x: mx - 110, y: my - 13, w: 220, h: 26 };
+  if (screenDist > 240 && !isBoxBlockedByHud(pillBox, hudRects)) {
+    const label = `${active.mode.toUpperCase()} · -${active.deltaV} Δv · ${active.etaSeconds}s`;
     ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
     const w = ctx.measureText(label).width + 18;
-    ctx.fillStyle = 'rgba(7, 15, 30, 0.85)';
-    ctx.strokeStyle = route.hazardCrossing ? '#ffb84d' : '#5ae4ff';
+    ctx.fillStyle = 'rgba(7, 15, 30, 0.88)';
+    ctx.strokeStyle = ship.routeMode === 'fast' ? '#ffb05c' : '#5ae4ff';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(mx - w * 0.5, my - 12, w, 24, 6);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = route.hazardCrossing ? '#ffd796' : '#baf4ff';
+    ctx.fillStyle = ship.routeMode === 'fast' ? '#ffd796' : '#baf4ff';
     ctx.textAlign = 'center';
     ctx.fillText(label, mx, my + 4);
   }
   ctx.restore();
 }
 
-export function renderHarmonicScans(ctx, scanner, cam) {
+export function renderHarmonicScans(ctx, scanner, cam, hudRects) {
   for (let i = 0; i < scanner.pulses.length; i += 1) {
     const pulse = scanner.pulses[i];
     const pos = worldToScreen(pulse.x, pulse.y, cam);
@@ -513,13 +410,13 @@ export function renderHarmonicScans(ctx, scanner, cam) {
     const alpha = Math.max(0, 1 - pulse.radius / pulse.maxRadius);
 
     ctx.save();
-    ctx.strokeStyle = `rgba(92, 244, 234, ${0.85 * alpha})`;
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = `rgba(92, 244, 234, ${0.88 * alpha})`;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(120, 200, 255, ${0.32 * alpha})`;
+    ctx.strokeStyle = `rgba(120, 200, 255, ${0.34 * alpha})`;
     ctx.lineWidth = 12;
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, Math.max(4, r - 6), 0, Math.PI * 2);
@@ -530,21 +427,23 @@ export function renderHarmonicScans(ctx, scanner, cam) {
   for (let i = 0; i < scanner.echoTags.length; i += 1) {
     const tag = scanner.echoTags[i];
     const pos = worldToScreen(tag.x, tag.y, cam);
-    if (pos.x < 80 || pos.x > VIEWPORT.width - 80 || pos.y < 60 || pos.y > VIEWPORT.height - 60) continue;
     ctx.save();
     ctx.font = '700 10.5px ui-monospace, SFMono-Regular, monospace';
     const w = ctx.measureText(tag.label).width + 16;
-    ctx.globalAlpha = Math.min(1, tag.timer * 0.7);
-    ctx.fillStyle = 'rgba(6, 18, 34, 0.88)';
-    ctx.strokeStyle = tag.color;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(pos.x - w * 0.5, pos.y - 11, w, 22, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = tag.color;
-    ctx.textAlign = 'center';
-    ctx.fillText(tag.label, pos.x, pos.y + 4);
+    const box = { x: pos.x - w * 0.5, y: pos.y - 11, w, h: 22 };
+    if (!isBoxBlockedByHud(box, hudRects)) {
+      ctx.globalAlpha = Math.min(1, tag.timer * 0.72);
+      ctx.fillStyle = 'rgba(6, 18, 34, 0.90)';
+      ctx.strokeStyle = tag.color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(box.x, box.y, box.w, box.h, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = tag.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(tag.label, pos.x, pos.y + 4);
+    }
     ctx.restore();
   }
 }
@@ -565,7 +464,6 @@ export function renderSpaceParticles(ctx, particles, cam) {
 }
 
 export function renderAstrolabeShip(ctx, ship, cam, time) {
-  // Draw inertial wake trail.
   if (ship.wakeTrail.length > 2) {
     ctx.save();
     for (let i = 1; i < ship.wakeTrail.length; i += 1) {
@@ -585,16 +483,28 @@ export function renderAstrolabeShip(ctx, ship, cam, time) {
   const pos = worldToScreen(ship.x, ship.y, cam);
   const speed = Math.hypot(ship.vx, ship.vy);
 
-  // Visible drift velocity vector arrow ("thrust and drift you can see").
+  // Predicted inertial drift curve + velocity vector arrow.
   if (speed > 10) {
+    const arcPts = predictInertialArc(ship, 8, 0.14);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(72, 245, 200, 0.40)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y);
+    for (let i = 0; i < arcPts.length; i += 1) {
+      const sp = worldToScreen(arcPts[i].x, arcPts[i].y, cam);
+      ctx.lineTo(sp.x, sp.y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
     const velAngle = Math.atan2(ship.vy, ship.vx);
     const len = Math.min(82, 24 + speed * 0.22);
     const vxEnd = pos.x + Math.cos(velAngle) * len;
     const vyEnd = pos.y + Math.sin(velAngle) * len;
-
-    ctx.save();
     ctx.strokeStyle = '#48f5c8';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
     ctx.moveTo(pos.x, pos.y);
     ctx.lineTo(vxEnd, vyEnd);
@@ -610,85 +520,83 @@ export function renderAstrolabeShip(ctx, ship, cam, time) {
     ctx.restore();
   }
 
-  // Solar scoop halo when recharging near Helios-A.
   if (ship.scooping) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 214, 102, 0.82)';
+    ctx.strokeStyle = 'rgba(255, 214, 102, 0.85)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, 26 + Math.sin(time * 8) * 3, 0, Math.PI * 2);
+    ctx.arc(pos.x, pos.y, 28 + Math.sin(time * 8) * 3, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Ship hull silhouette.
   ctx.save();
   ctx.translate(pos.x, pos.y);
   ctx.rotate(ship.angle);
 
-  // Main thruster flame plume.
   if (ship.thrusting) {
     const flicker = 0.85 + Math.sin(time * 42) * 0.15;
-    const flameLen = (ship.boosting ? 34 : 23) * flicker;
-    const flameGrad = ctx.createLinearGradient(-14, 0, -14 - flameLen, 0);
+    const flameLen = (ship.boosting ? 38 : 24) * flicker;
+    const flameGrad = ctx.createLinearGradient(-15, 0, -15 - flameLen, 0);
     flameGrad.addColorStop(0, '#ffffff');
     flameGrad.addColorStop(0.35, ship.boosting ? '#5cf6ff' : '#ffd166');
     flameGrad.addColorStop(1, 'rgba(255, 118, 42, 0)');
     ctx.fillStyle = flameGrad;
     ctx.beginPath();
-    ctx.moveTo(-13, -5.5);
-    ctx.lineTo(-14 - flameLen, 0);
-    ctx.lineTo(-13, 5.5);
+    ctx.moveTo(-14, -6);
+    ctx.lineTo(-15 - flameLen, 0);
+    ctx.lineTo(-14, 6);
     ctx.closePath();
     ctx.fill();
   }
 
-  // RCS side puffs.
   if (ship.rcsLeft || ship.rcsRight) {
-    ctx.fillStyle = 'rgba(136, 245, 255, 0.85)';
+    ctx.fillStyle = 'rgba(136, 245, 255, 0.90)';
     const dir = ship.rcsLeft ? 1 : -1;
     ctx.beginPath();
-    ctx.moveTo(8, dir * 5);
-    ctx.lineTo(10, dir * 16);
-    ctx.lineTo(4, dir * 13);
+    ctx.moveTo(9, dir * 5);
+    ctx.lineTo(11, dir * 17);
+    ctx.lineTo(5, dir * 13);
     ctx.closePath();
     ctx.fill();
   }
 
-  // Swept explorer wings + fuselage.
+  // Swept explorer hull with amber radiator tips & sensor dish.
   ctx.fillStyle = '#182b46';
   ctx.strokeStyle = '#92d8ff';
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 1.9;
   ctx.beginPath();
-  ctx.moveTo(20, 0);
-  ctx.lineTo(6, -6);
-  ctx.lineTo(-9, -17);
-  ctx.lineTo(-15, -13);
-  ctx.lineTo(-10, -5);
-  ctx.lineTo(-15, 0);
-  ctx.lineTo(-10, 5);
-  ctx.lineTo(-15, 13);
-  ctx.lineTo(-9, 17);
-  ctx.lineTo(6, 6);
+  ctx.moveTo(22, 0);
+  ctx.lineTo(7, -6);
+  ctx.lineTo(-10, -18);
+  ctx.lineTo(-16, -14);
+  ctx.lineTo(-11, -5);
+  ctx.lineTo(-16, 0);
+  ctx.lineTo(-11, 5);
+  ctx.lineTo(-16, 14);
+  ctx.lineTo(-10, 18);
+  ctx.lineTo(7, 6);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Inner hull spine & glowing canopy.
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(-13, -15, 4, 3);
+  ctx.fillRect(-13, 12, 4, 3);
+
   ctx.fillStyle = '#dcefff';
   ctx.beginPath();
-  ctx.moveTo(19, 0);
-  ctx.lineTo(2, -4);
+  ctx.moveTo(21, 0);
+  ctx.lineTo(3, -4);
   ctx.lineTo(-11, -3);
   ctx.lineTo(-11, 3);
-  ctx.lineTo(2, 4);
+  ctx.lineTo(3, 4);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = '#52f0e0';
   ctx.beginPath();
-  ctx.ellipse(6, 0, 5, 2.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(7, 0, 5.5, 2.6, 0, 0, Math.PI * 2);
   ctx.fill();
-
   ctx.restore();
 }

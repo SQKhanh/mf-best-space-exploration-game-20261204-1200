@@ -125,9 +125,10 @@ export const ENCOUNTER_TEMPLATES = {
 
 export function createMissionEventsState() {
   return {
-    screen: 'start', // 'start' | 'play' | 'dock' | 'encounter' | 'end'
+    screen: 'start', // 'start' | 'play' | 'surface' | 'starchart' | 'dock' | 'encounter' | 'end'
     dockedStation: null,
     activeEncounter: null,
+    activeSurface: null,
     outcome: null, // 'gate-victory' | 'extracted' | 'hull-lost' | 'fuel-stranded' | 'tide-expired'
     elapsed: 0,
     tideProgress: 0,
@@ -164,7 +165,7 @@ export function openWaystationDock(events, station, scanner, audio) {
     scanner,
     events.elapsed,
     `Docked: ${station.name}`,
-    'Drydock telemetry synced. Refuel, trade data, or install upgrades.',
+    'Drydock synced. Refuel or install gear.',
     'station',
   );
   if (audio) audio.playStationChime();
@@ -266,7 +267,7 @@ export function finishExpedition(events, ship, sector, outcome, scanner, audio) 
 }
 
 export function advanceMissionClock(events, ship, sector, scanner, dt, audio) {
-  if (events.screen !== 'play') return;
+  if (events.screen !== 'play' && events.screen !== 'surface') return;
   events.elapsed += dt;
   events.tideProgress = Math.min(1, events.elapsed / TIDE_LIMIT_SECONDS);
 

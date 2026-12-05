@@ -74,9 +74,28 @@ export function createExplorerShip() {
       hull: 0,
     },
     targetId: 'thalassa-iv',
+    routeMode: 'safe',
     wakeTrail: [],
     wakeTimer: 0,
   };
+}
+
+/** Predict future inertial drift arc points for HUD/world trajectory visualization. */
+export function predictInertialArc(ship, steps = 10, stepDt = 0.12) {
+  const pts = [];
+  let px = ship.x;
+  let py = ship.y;
+  let vx = ship.vx;
+  let vy = ship.vy;
+  const drag = Math.pow(0.86, stepDt);
+  for (let i = 0; i < steps; i += 1) {
+    vx *= drag;
+    vy *= drag;
+    px += vx * stepDt;
+    py += vy * stepDt;
+    pts.push({ x: px, y: py });
+  }
+  return pts;
 }
 
 export function getUpgradeCost(def, currentLevel) {
