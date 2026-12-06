@@ -402,17 +402,17 @@ function renderFrame() {
   if (events.screen === 'surface' && events.activeSurface) {
     hitboxes.push(...renderPlanetSurface(ctx, events.activeSurface, ship, events, animTime));
   } else if (events.screen === 'starchart') {
-    renderDeepSpaceBackdrop(ctx, sector, cam, animTime);
+    renderDeepSpaceBackdrop(ctx, sector, cam, animTime, atlas);
     hitboxes.push(...renderHoloStarchart(ctx, sector, ship, events, routeOptions, { x: 18, y: 16, w: 1244, h: 768 }));
   } else if (events.screen === 'dock' && events.dockedStation) {
-    renderDeepSpaceBackdrop(ctx, sector, cam, animTime);
+    renderDeepSpaceBackdrop(ctx, sector, cam, animTime, atlas);
     hitboxes.push(...renderHoloStarchart(ctx, sector, ship, events, routeOptions, { x: 16, y: 16, w: 900, h: 768 }));
     hitboxes.push(...renderSideEngineeringBay(ctx, ship, events.dockedStation));
   } else {
-    renderDeepSpaceBackdrop(ctx, sector, cam, animTime);
+    renderDeepSpaceBackdrop(ctx, sector, cam, animTime, atlas);
     renderTransferCorridor(ctx, ship, targetSite, routeOptions, cam, hudRects);
     renderCelestialSystem(ctx, sector, ship, cam, animTime, atlas, gateAwakened, hudRects);
-    renderHarmonicScans(ctx, scanner, cam, hudRects);
+    renderHarmonicScans(ctx, scanner, ship, cam, hudRects);
     renderSpaceParticles(ctx, particles, cam);
     renderAstrolabeShip(ctx, ship, cam, animTime);
 

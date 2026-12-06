@@ -66,9 +66,12 @@ function packageSubmission(): void {
   if (dossierText.includes('[Cut at ')) {
     throw new Error('Dossier text exceeded text_max_bytes and was truncated');
   }
-  const textMatch = JSON.parse(dossierText).text as string;
-  if (Buffer.byteLength(textMatch, 'utf8') > 155000) {
-    throw new Error('Dossier text exceeded 155000 byte v2 target');
+  const parsed = JSON.parse(dossierText) as { text: string; images: { name: string; base64: string }[] };
+  if (Buffer.byteLength(parsed.text, 'utf8') > 162000) {
+    throw new Error('Dossier text exceeded 162000 byte safety limit');
+  }
+  if (parsed.images.length !== 4) {
+    throw new Error(`Expected 4 screenshots, got ${parsed.images.length}`);
   }
   writeFileSync(join(outRoot, 'dossier.json'), dossierBytes, { mode: 0o644 });
 

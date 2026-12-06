@@ -88,14 +88,22 @@ export function updateScanPulses(scanner, sector, elapsedSeconds, dt, audio) {
         pulse.hitIds.add(site.id);
         const firstReveal = !site.discovered;
         site.discovered = true;
-        site.echoTimer = 2.8;
+        site.echoTimer = 3.2;
+        if (site.kind === 'planet' || site.kind === 'station') {
+          site.anomalyPings = [
+            { ox: -site.radius * 0.72, oy: -site.radius * 0.44, tag: site.landable ? 'ROVER SITE [L]' : 'RESONANCE NODE' },
+            { ox: site.radius * 0.68, oy: site.radius * 0.36, tag: site.yields.fuel ? `+${site.yields.fuel} Δv PLUME` : `+${site.yields.alloys || site.yields.credits} ORE` },
+          ];
+        }
         for (let t = scanner.echoTags.length - 1; t >= 0; t -= 1) {
           if (scanner.echoTags[t].siteId === site.id) scanner.echoTags.splice(t, 1);
         }
         scanner.echoTags.push({
           siteId: site.id,
+          shipX: pulse.x,
+          shipY: pulse.y,
           x: site.x,
-          y: site.y - site.radius - 28,
+          y: site.y - site.radius - 30,
           label: `${site.name} · ${site.scanTag}`,
           color: site.palette.rim,
           timer: 3.4,
@@ -156,7 +164,7 @@ export function surveyCelestialSite(ship, site, sector, scanner, elapsedSeconds,
   ship.cargo.isotopes += isoGain;
   ship.cargo.data += dataGain;
   ship.cargo.credits += creditGain;
-  ship.cargo.keys += keyGain;
+  ship.cargo.keys = Math.min(3, ship.cargo.keys + keyGain);
   if (fuelGain > 0) {
     ship.fuel = Math.min(ship.maxFuel, ship.fuel + fuelGain);
   }

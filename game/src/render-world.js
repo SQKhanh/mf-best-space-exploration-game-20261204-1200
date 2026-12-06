@@ -6,7 +6,7 @@ import {
   renderAsteroidBelt,
   renderAstralGateAwakening,
 } from './celestial-art.js';
-import { predictInertialArc } from './ship.js';
+import { predictDriftTrajectoryArc } from './ship.js';
 
 export const VIEWPORT = { width: 1280, height: 800 };
 
@@ -22,6 +22,9 @@ function rectsOverlap(a, b) {
 }
 
 function isBoxBlockedByHud(box, hudRects) {
+  if (box.y < 14 || box.y + box.h > VIEWPORT.height - 14 || box.x < 12 || box.x + box.w > VIEWPORT.width - 12) {
+    return true;
+  }
   if (!hudRects) return false;
   for (let i = 0; i < hudRects.length; i += 1) {
     if (rectsOverlap(box, hudRects[i])) return true;
@@ -29,20 +32,14 @@ function isBoxBlockedByHud(box, hudRects) {
   return false;
 }
 
-export function renderDeepSpaceBackdrop(ctx, sector, cam, time) {
-  const grad = ctx.createRadialGradient(
-    VIEWPORT.width * 0.45,
-    VIEWPORT.height * 0.48,
-    50,
-    VIEWPORT.width * 0.5,
-    VIEWPORT.height * 0.5,
-    980,
-  );
-  grad.addColorStop(0, '#0f2342');
-  grad.addColorStop(0.55, '#07142b');
-  grad.addColorStop(1, '#030814');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, VIEWPORT.width, VIEWPORT.height);
+export function renderDeepSpaceBackdrop(ctx, sector, cam, time, atlas) {
+  const nebImg = atlas ? atlas.get('__nebula__') : null;
+  if (nebImg) {
+    ctx.drawImage(nebImg, 0, 0, VIEWPORT.width, VIEWPORT.height);
+  } else {
+    ctx.fillStyle = '#07142b';
+    ctx.fillRect(0, 0, VIEWPORT.width, VIEWPORT.height);
+  }
 
   renderNebulaVeils(ctx, sector, cam, VIEWPORT);
 
@@ -56,6 +53,16 @@ export function renderDeepSpaceBackdrop(ctx, sector, cam, time) {
     ctx.beginPath();
     ctx.arc(px, py, st.size, 0, Math.PI * 2);
     ctx.fill();
+    if (st.size > 2.2) {
+      ctx.strokeStyle = st.tint;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(px - 6, py);
+      ctx.lineTo(px + 6, py);
+      ctx.moveTo(px, py - 6);
+      ctx.lineTo(px, py + 6);
+      ctx.stroke();
+    }
   }
   ctx.globalAlpha = 1;
 
@@ -303,14 +310,59 @@ export function renderCelestialSystem(ctx, sector, ship, cam, time, atlas, gateA
 
     if (site.echoTimer > 0) {
       const progress = 1 - (site.echoTimer % 1.4) / 1.4;
-      const echoR = r * (1.2 + progress * 1.45);
+      const echoR = r * (1.15 + progress * 1.35);
       ctx.save();
       ctx.strokeStyle = site.echoColor;
-      ctx.globalAlpha = Math.max(0.15, (1 - progress) * 0.85);
-      ctx.lineWidth = 2.4;
+      ctx.globalAlpha = Math.max(0.22, (1 - progress) * 0.92);
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, echoR, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Surface anomaly echo reticles on pinged planets ("a scan that answers").
+      ctx.globalAlpha = 1;
+      if (site.anomalyPings && site.anomalyPings.length > 0 && !site.surveyed) {
+        const shipPos = worldToScreen(ship.x, ship.y, cam);
+        for (let a = 0; a < site.anomalyPings.length; a += 1) {
+          const anom = site.anomalyPings[a];
+          const ax = pos.x + anom.ox * cam.zoom;
+          const ay = pos.y + anom.oy * cam.zoom;
+          ctx.strokeStyle = 'rgba(255, 216, 122, 0.72)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(shipPos.x, shipPos.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#ffe680';
+          ctx.beginPath();
+          ctx.arc(ax, ay, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#6cf7ff';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(ax, ay, 10 + progress * 5, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.font = '800 11.5px ui-monospace, SFMono-Regular, monospace';
+          const tw = ctx.measureText(anom.tag).width + 14;
+          const dir = anom.ox < 0 ? -1 : 1;
+          const tx = dir < 0 ? ax - tw - 14 : ax + 14;
+          const ty = ay - 11;
+          ctx.fillStyle = 'rgba(6, 16, 32, 0.92)';
+          ctx.strokeStyle = '#ffd87a';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(tx, ty, tw, 22, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fff0b3';
+          ctx.textAlign = 'center';
+          ctx.fillText(anom.tag, tx + tw * 0.5, ty + 15);
+        }
+      }
       ctx.restore();
     }
 
@@ -383,44 +435,66 @@ export function renderTransferCorridor(ctx, ship, targetSite, routeOptions, cam,
   const screenDist = Math.hypot(end.x - start.x, end.y - start.y);
   const mx = (start.x + end.x) * 0.5;
   const my = (start.y + end.y) * 0.5;
-  const pillBox = { x: mx - 110, y: my - 13, w: 220, h: 26 };
-  if (screenDist > 240 && !isBoxBlockedByHud(pillBox, hudRects)) {
-    const label = `${active.mode.toUpperCase()} · -${active.deltaV} Δv · ${active.etaSeconds}s`;
-    ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
-    const w = ctx.measureText(label).width + 18;
-    ctx.fillStyle = 'rgba(7, 15, 30, 0.88)';
+  const pillBox = { x: mx - 135, y: my - 15, w: 270, h: 30 };
+  if (screenDist > 210 && !isBoxBlockedByHud(pillBox, hudRects)) {
+    const label = `ROUTE: -${active.deltaV} Δv · ${active.etaSeconds}s · ${active.mode.toUpperCase()}`;
+    ctx.font = '800 13px ui-monospace, SFMono-Regular, monospace';
+    const w = ctx.measureText(label).width + 20;
+    ctx.fillStyle = 'rgba(7, 15, 30, 0.92)';
     ctx.strokeStyle = ship.routeMode === 'fast' ? '#ffb05c' : '#5ae4ff';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(mx - w * 0.5, my - 12, w, 24, 6);
+    ctx.roundRect(mx - w * 0.5, my - 14, w, 28, 6);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = ship.routeMode === 'fast' ? '#ffd796' : '#baf4ff';
     ctx.textAlign = 'center';
-    ctx.fillText(label, mx, my + 4);
+    ctx.fillText(label, mx, my + 5);
   }
   ctx.restore();
 }
 
-export function renderHarmonicScans(ctx, scanner, cam, hudRects) {
+export function renderHarmonicScans(ctx, scanner, ship, cam, hudRects) {
+  const shipPos = worldToScreen(ship.x, ship.y, cam);
+  const shipBox = { x: shipPos.x - 58, y: shipPos.y - 46, w: 116, h: 92 };
+  const allBlocked = [...(hudRects || []), shipBox];
+
   for (let i = 0; i < scanner.pulses.length; i += 1) {
     const pulse = scanner.pulses[i];
     const pos = worldToScreen(pulse.x, pulse.y, cam);
     const r = pulse.radius * cam.zoom;
-    const alpha = Math.max(0, 1 - pulse.radius / pulse.maxRadius);
+    const alpha = Math.max(0.25, 1 - pulse.radius / pulse.maxRadius);
 
     ctx.save();
-    ctx.strokeStyle = `rgba(92, 244, 234, ${0.88 * alpha})`;
-    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = `rgba(92, 244, 234, ${0.95 * alpha})`;
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(120, 200, 255, ${0.34 * alpha})`;
-    ctx.lineWidth = 12;
+    ctx.strokeStyle = `rgba(120, 210, 255, ${0.34 * alpha})`;
+    ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, Math.max(4, r - 6), 0, Math.PI * 2);
+    ctx.arc(pos.x, pos.y, Math.max(4, r - 7), 0, Math.PI * 2);
     ctx.stroke();
+
+    // Bold ACTIVE SCAN PING callout on upper arc of wave.
+    const lx = pos.x - r * 0.16;
+    const ly = pos.y - r * 0.96;
+    const tagBox = { x: lx - 74, y: ly - 13, w: 148, h: 26 };
+    if (r > 70 && !isBoxBlockedByHud(tagBox, allBlocked)) {
+      ctx.fillStyle = 'rgba(6, 20, 38, 0.92)';
+      ctx.strokeStyle = '#6cf7ff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(tagBox.x, tagBox.y, tagBox.w, tagBox.h, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#9effef';
+      ctx.font = '800 12px ui-monospace, SFMono-Regular, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ACTIVE SCAN PING', lx, ly + 4);
+    }
     ctx.restore();
   }
 
@@ -428,16 +502,16 @@ export function renderHarmonicScans(ctx, scanner, cam, hudRects) {
     const tag = scanner.echoTags[i];
     const pos = worldToScreen(tag.x, tag.y, cam);
     ctx.save();
-    ctx.font = '700 10.5px ui-monospace, SFMono-Regular, monospace';
-    const w = ctx.measureText(tag.label).width + 16;
-    const box = { x: pos.x - w * 0.5, y: pos.y - 11, w, h: 22 };
-    if (!isBoxBlockedByHud(box, hudRects)) {
-      ctx.globalAlpha = Math.min(1, tag.timer * 0.72);
-      ctx.fillStyle = 'rgba(6, 18, 34, 0.90)';
+    ctx.font = '800 13px ui-monospace, SFMono-Regular, monospace';
+    const w = ctx.measureText(tag.label).width + 20;
+    const box = { x: pos.x - w * 0.5, y: pos.y - 14, w, h: 26 };
+    if (!isBoxBlockedByHud(box, allBlocked)) {
+      ctx.globalAlpha = Math.min(1, tag.timer * 0.85);
+      ctx.fillStyle = 'rgba(6, 18, 34, 0.92)';
       ctx.strokeStyle = tag.color;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.roundRect(box.x, box.y, box.w, box.h, 5);
+      ctx.roundRect(box.x, box.y, box.w, box.h, 6);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = tag.color;
@@ -483,13 +557,13 @@ export function renderAstrolabeShip(ctx, ship, cam, time) {
   const pos = worldToScreen(ship.x, ship.y, cam);
   const speed = Math.hypot(ship.vx, ship.vy);
 
-  // Predicted inertial drift curve + velocity vector arrow.
+  // Bold curved DRIFT trajectory arc + velocity vector arrow ("thrust and drift you can see").
   if (speed > 10) {
-    const arcPts = predictInertialArc(ship, 8, 0.14);
+    const arcPts = predictDriftTrajectoryArc(ship, 16, 0.11);
     ctx.save();
-    ctx.strokeStyle = 'rgba(72, 245, 200, 0.40)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(72, 245, 200, 0.78)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
     ctx.beginPath();
     ctx.moveTo(pos.x, pos.y);
     for (let i = 0; i < arcPts.length; i += 1) {
@@ -500,32 +574,36 @@ export function renderAstrolabeShip(ctx, ship, cam, time) {
     ctx.setLineDash([]);
 
     const velAngle = Math.atan2(ship.vy, ship.vx);
-    const len = Math.min(82, 24 + speed * 0.22);
+    const len = Math.min(115, 42 + speed * 0.28);
     const vxEnd = pos.x + Math.cos(velAngle) * len;
     const vyEnd = pos.y + Math.sin(velAngle) * len;
-    ctx.strokeStyle = '#48f5c8';
-    ctx.lineWidth = 2.1;
+    ctx.strokeStyle = '#52ffcf';
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.moveTo(pos.x, pos.y);
     ctx.lineTo(vxEnd, vyEnd);
     ctx.stroke();
 
-    ctx.fillStyle = '#48f5c8';
+    ctx.fillStyle = '#52ffcf';
     ctx.beginPath();
     ctx.moveTo(vxEnd, vyEnd);
-    ctx.lineTo(vxEnd - Math.cos(velAngle - 0.42) * 8, vyEnd - Math.sin(velAngle - 0.42) * 8);
-    ctx.lineTo(vxEnd - Math.cos(velAngle + 0.42) * 8, vyEnd - Math.sin(velAngle + 0.42) * 8);
+    ctx.lineTo(vxEnd - Math.cos(velAngle - 0.42) * 11, vyEnd - Math.sin(velAngle - 0.42) * 11);
+    ctx.lineTo(vxEnd - Math.cos(velAngle + 0.42) * 11, vyEnd - Math.sin(velAngle + 0.42) * 11);
     ctx.closePath();
     ctx.fill();
+
+    ctx.font = '800 12px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillStyle = '#7effdc';
+    ctx.fillText('DRIFT', vxEnd + 10, vyEnd + 4);
     ctx.restore();
   }
 
   if (ship.scooping) {
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 214, 102, 0.85)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, 28 + Math.sin(time * 8) * 3, 0, Math.PI * 2);
+    ctx.arc(pos.x, pos.y, 40 + Math.sin(time * 8) * 3, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -533,60 +611,65 @@ export function renderAstrolabeShip(ctx, ship, cam, time) {
   ctx.save();
   ctx.translate(pos.x, pos.y);
   ctx.rotate(ship.angle);
+  ctx.scale(1.65, 1.65);
 
   if (ship.thrusting) {
-    const flicker = 0.85 + Math.sin(time * 42) * 0.15;
-    const flameLen = (ship.boosting ? 38 : 24) * flicker;
+    const flicker = 0.88 + Math.sin(time * 42) * 0.12;
+    const flameLen = (ship.boosting ? 42 : 30) * flicker;
     const flameGrad = ctx.createLinearGradient(-15, 0, -15 - flameLen, 0);
     flameGrad.addColorStop(0, '#ffffff');
-    flameGrad.addColorStop(0.35, ship.boosting ? '#5cf6ff' : '#ffd166');
+    flameGrad.addColorStop(0.32, ship.boosting ? '#5cf6ff' : '#ffd166');
     flameGrad.addColorStop(1, 'rgba(255, 118, 42, 0)');
     ctx.fillStyle = flameGrad;
     ctx.beginPath();
-    ctx.moveTo(-14, -6);
+    ctx.moveTo(-14, -6.5);
     ctx.lineTo(-15 - flameLen, 0);
-    ctx.lineTo(-14, 6);
+    ctx.lineTo(-14, 6.5);
     ctx.closePath();
     ctx.fill();
   }
 
   if (ship.rcsLeft || ship.rcsRight) {
-    ctx.fillStyle = 'rgba(136, 245, 255, 0.90)';
+    ctx.fillStyle = 'rgba(136, 245, 255, 0.92)';
     const dir = ship.rcsLeft ? 1 : -1;
     ctx.beginPath();
     ctx.moveTo(9, dir * 5);
-    ctx.lineTo(11, dir * 17);
-    ctx.lineTo(5, dir * 13);
+    ctx.lineTo(12, dir * 18);
+    ctx.lineTo(4, dir * 13);
     ctx.closePath();
     ctx.fill();
   }
 
-  // Swept explorer hull with amber radiator tips & sensor dish.
+  // Swept explorer hull with twin forward prongs, radiator fins & dorsal dish.
   ctx.fillStyle = '#182b46';
-  ctx.strokeStyle = '#92d8ff';
-  ctx.lineWidth = 1.9;
+  ctx.strokeStyle = '#a4e2ff';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(22, 0);
-  ctx.lineTo(7, -6);
-  ctx.lineTo(-10, -18);
-  ctx.lineTo(-16, -14);
+  ctx.moveTo(24, -2);
+  ctx.lineTo(12, -5);
+  ctx.lineTo(7, -7);
+  ctx.lineTo(-10, -19);
+  ctx.lineTo(-16, -15);
   ctx.lineTo(-11, -5);
   ctx.lineTo(-16, 0);
   ctx.lineTo(-11, 5);
-  ctx.lineTo(-16, 14);
-  ctx.lineTo(-10, 18);
-  ctx.lineTo(7, 6);
+  ctx.lineTo(-16, 15);
+  ctx.lineTo(-10, 19);
+  ctx.lineTo(7, 7);
+  ctx.lineTo(12, 5);
+  ctx.lineTo(24, 2);
+  ctx.lineTo(16, 0);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = '#ffd166';
-  ctx.fillRect(-13, -15, 4, 3);
-  ctx.fillRect(-13, 12, 4, 3);
+  ctx.fillRect(-13, -16, 5, 3.2);
+  ctx.fillRect(-13, 12.8, 5, 3.2);
 
-  ctx.fillStyle = '#dcefff';
+  ctx.fillStyle = '#e6f4ff';
   ctx.beginPath();
-  ctx.moveTo(21, 0);
+  ctx.moveTo(20, 0);
   ctx.lineTo(3, -4);
   ctx.lineTo(-11, -3);
   ctx.lineTo(-11, 3);
@@ -596,7 +679,16 @@ export function renderAstrolabeShip(ctx, ship, cam, time) {
 
   ctx.fillStyle = '#52f0e0';
   ctx.beginPath();
-  ctx.ellipse(7, 0, 5.5, 2.6, 0, 0, Math.PI * 2);
+  ctx.ellipse(7, 0, 5.5, 2.7, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+
+  if (ship.thrusting) {
+    ctx.save();
+    ctx.font = '800 12px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillStyle = '#ffd670';
+    ctx.textAlign = 'right';
+    ctx.fillText('THRUST', pos.x - Math.cos(ship.angle) * 44 - 8, pos.y - Math.sin(ship.angle) * 44 + 14);
+    ctx.restore();
+  }
 }

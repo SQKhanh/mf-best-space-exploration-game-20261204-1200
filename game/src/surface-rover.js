@@ -192,7 +192,11 @@ export function updateSurfaceRover(surface, input, ship, scanner, elapsedSeconds
         if (nearest.reward.keyBonus && ship.cargo.keys < 3) {
           ship.cargo.keys += nearest.reward.keyBonus;
         }
-        surface.lastBanner = `${nearest.label}: Sample Secured`;
+        surface.lastBanner = {
+          title: 'CIPHER KEY I',
+          rewardLine: `+1 KEY (${ship.cargo.keys}/3) · +75 DATA · +260 CR`,
+          effectLine: 'UNLOCKED: RIM VAULTS & +40% REWARDS',
+        };
         recordDiscoveryEntry(
           scanner,
           elapsedSeconds,
@@ -235,23 +239,36 @@ function drawAlienSky(ctx, surface, time) {
     ctx.fill();
   }
 
-  // Giant ringed planet & crescent companion in alien sky (instantly recognizable at 256x160!).
-  const gx = 910;
-  const gy = 175;
-  const gr = 94;
+  // Aurora ribbons in upper twilight sky.
+  ctx.save();
+  const aurora = ctx.createLinearGradient(0, 60, 1280, 220);
+  aurora.addColorStop(0, 'rgba(62, 236, 204, 0.14)');
+  aurora.addColorStop(0.5, 'rgba(104, 218, 255, 0.22)');
+  aurora.addColorStop(1, 'rgba(255, 206, 112, 0.12)');
+  ctx.strokeStyle = aurora;
+  ctx.lineWidth = 28;
+  ctx.beginPath();
+  ctx.moveTo(0, 150);
+  ctx.bezierCurveTo(360, 80, 760, 210, 1280, 110);
+  ctx.stroke();
+  ctx.restore();
+
+  // Giant ringed planet & crescent companion placed clear of top-right DISCOVERY LANDED banner.
+  const gx = 460;
+  const gy = 235;
+  const gr = 92;
   ctx.save();
   const skyGlow = ctx.createRadialGradient(gx, gy, gr * 0.5, gx, gy, gr * 1.9);
-  skyGlow.addColorStop(0, 'rgba(130, 232, 255, 0.35)');
+  skyGlow.addColorStop(0, 'rgba(130, 232, 255, 0.38)');
   skyGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = skyGlow;
   ctx.beginPath();
   ctx.arc(gx, gy, gr * 1.9, 0, Math.PI * 2);
   ctx.fill();
 
-  // Back ring half.
   ctx.save();
   ctx.translate(gx, gy);
-  ctx.rotate(-0.28);
+  ctx.rotate(-0.26);
   ctx.strokeStyle = 'rgba(162, 238, 255, 0.45)';
   ctx.lineWidth = 14;
   ctx.beginPath();
@@ -259,7 +276,6 @@ function drawAlienSky(ctx, surface, time) {
   ctx.stroke();
   ctx.restore();
 
-  // Planet sphere with crescent shadow.
   const pGrad = ctx.createRadialGradient(gx - gr * 0.38, gy - gr * 0.32, gr * 0.12, gx, gy, gr);
   pGrad.addColorStop(0, '#c6f6ff');
   pGrad.addColorStop(0.55, '#3b99cb');
@@ -269,35 +285,33 @@ function drawAlienSky(ctx, surface, time) {
   ctx.arc(gx, gy, gr, 0, Math.PI * 2);
   ctx.fill();
 
-  // Front ring half.
   ctx.save();
   ctx.translate(gx, gy);
-  ctx.rotate(-0.28);
-  ctx.strokeStyle = 'rgba(176, 242, 255, 0.85)';
+  ctx.rotate(-0.26);
+  ctx.strokeStyle = 'rgba(176, 242, 255, 0.88)';
   ctx.lineWidth = 14;
   ctx.beginPath();
   ctx.ellipse(0, 0, gr * 2.1, gr * 0.5, 0, 0, Math.PI);
   ctx.stroke();
   ctx.restore();
 
-  // Sister crescent moon & distant sun glint (placed clear of top-left HUD).
+  // Sister crescent moon & distant sun glint.
   ctx.fillStyle = '#ffe29e';
   ctx.beginPath();
-  ctx.arc(495, 118, 28, 0, Math.PI * 2);
+  ctx.arc(240, 195, 24, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = pal.skyTop;
   ctx.beginPath();
-  ctx.arc(507, 112, 25, 0, Math.PI * 2);
+  ctx.arc(250, 189, 21, 0, Math.PI * 2);
   ctx.fill();
 
-  // Distant Helios-A solar halo.
-  const sunG = ctx.createRadialGradient(170, 224, 4, 170, 224, 72 + Math.sin(time * 2) * 4);
+  const sunG = ctx.createRadialGradient(125, 248, 4, 125, 248, 68 + Math.sin(time * 2) * 4);
   sunG.addColorStop(0, '#fffbe6');
   sunG.addColorStop(0.35, 'rgba(255, 206, 98, 0.72)');
   sunG.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = sunG;
   ctx.beginPath();
-  ctx.arc(170, 224, 76, 0, Math.PI * 2);
+  ctx.arc(125, 248, 72, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -306,6 +320,7 @@ function drawArticulatedRover(ctx, sx, sy, slopeAngle, rv, targetNodeScreen, tim
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(slopeAngle);
+  ctx.scale(1.48, 1.48);
 
   // Volumetric headlight cone cutting forward.
   const coneDir = rv.facing >= 0 ? 1 : -1;
@@ -398,18 +413,18 @@ function drawArticulatedRover(ctx, sx, sy, slopeAngle, rv, targetNodeScreen, tim
 
   // Active mining laser beam if drilling a node.
   if (targetNodeScreen) {
-    const startX = sx + 10;
-    const startY = sy - 62;
+    const startX = sx + 14;
+    const startY = sy - 88;
     ctx.save();
-    ctx.strokeStyle = 'rgba(84, 248, 232, 0.45)';
-    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(84, 248, 232, 0.55)';
+    ctx.lineWidth = 15;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(targetNodeScreen.x, targetNodeScreen.y);
     ctx.stroke();
 
     ctx.strokeStyle = '#fff5bd';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(targetNodeScreen.x, targetNodeScreen.y);
@@ -458,6 +473,22 @@ export function renderPlanetSurface(ctx, surface, ship, events, time) {
   ctx.lineTo(1280, 800);
   ctx.closePath();
   ctx.fill();
+
+  // Geological strata veins & subterranean crystal pockets so foreground crust reads richly.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(116, 245, 224, 0.16)';
+  ctx.lineWidth = 2;
+  for (let band = 1; band <= 3; band += 1) {
+    ctx.beginPath();
+    for (let sx = 0; sx <= 1280; sx += 24) {
+      const wx = camX + (sx - 640);
+      const sy = sampleTerrainHeight(surface, wx) + band * 54 + Math.sin(wx * 0.015 + band) * 10;
+      if (sx === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
 
   // Glowing terrain surface rim highlight.
   ctx.strokeStyle = pal.accent;
@@ -599,55 +630,66 @@ export function renderPlanetSurface(ctx, surface, ship, events, time) {
     ctx.fill();
   }
 
-  // Slim top-left Rover Telemetry Bar (leaves >80% scenic view open).
+  // High-contrast Top-Left Rover Telemetry (readable at 256x160 thumbnail scale).
   ctx.save();
-  ctx.fillStyle = 'rgba(6, 14, 28, 0.86)';
-  ctx.strokeStyle = 'rgba(116, 226, 245, 0.54)';
-  ctx.lineWidth = 1.4;
+  ctx.fillStyle = 'rgba(6, 14, 28, 0.88)';
+  ctx.strokeStyle = 'rgba(116, 226, 245, 0.62)';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.roundRect(18, 16, 412, 94, 10);
+  ctx.roundRect(18, 16, 512, 108, 10);
   ctx.fill();
   ctx.stroke();
 
   const surveyedCount = 6;
   ctx.fillStyle = '#7bf5e2';
-  ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText(`SURFACE ROVER · ${surface.planet.name.toUpperCase()}`, 32, 38);
+  ctx.font = '800 20px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText(`SURFACE ROVER · ${surface.planet.name.toUpperCase()}`, 32, 43);
   ctx.fillStyle = '#ffd684';
+  ctx.font = '800 16px ui-monospace, SFMono-Regular, monospace';
   ctx.fillText(
-    `SOL ${formatMissionClock(events.elapsed)} · SITES ${Math.max(surveyedCount, 0)}/13 · KEYS ${ship.cargo.keys}/3`,
+    `SOL ${formatMissionClock(events.elapsed)} · SITES ${surveyedCount}/13 · KEYS ${ship.cargo.keys}/3`,
     32,
-    58,
+    68,
   );
-  ctx.fillStyle = '#dceeff';
+  ctx.fillStyle = '#e8f5ff';
+  ctx.font = '700 14.5px ui-monospace, SFMono-Regular, monospace';
   ctx.fillText(
-    `BATTERY ${Math.round(surface.rover.battery)}%  ·  ALLOYS ${ship.cargo.alloys}  ·  ISO ${ship.cargo.isotopes}  ·  DATA ${ship.cargo.data}`,
+    `BATT ${Math.round(surface.rover.battery)}% · ALLOYS ${ship.cargo.alloys} · ISO ${ship.cargo.isotopes} · DATA ${ship.cargo.data}`,
     32,
-    78,
+    92,
   );
   ctx.fillStyle = '#8ef5d8';
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText('[A/D] Drive · [SPACE] Seismic · [E] Laser Drill · [L] Ascend', 32, 98);
+  ctx.font = '700 11.5px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText('[A/D] Drive · [SPACE] Seismic · [E] Laser Drill · [L] Ascend', 32, 113);
   ctx.restore();
 
-  // Slim top-right Excavation Banner if active.
+  // Prominent 25px DISCOVERY LANDED card at top-right (clear of ringed planet & rover).
   if (surface.lastBanner) {
+    const bx = 668;
+    const by = 16;
+    const bw = 594;
+    const bh = 112;
     ctx.save();
-    ctx.fillStyle = 'rgba(6, 14, 28, 0.86)';
+    ctx.fillStyle = 'rgba(6, 18, 32, 0.92)';
     ctx.strokeStyle = '#ffd166';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.roundRect(1280 - 332, 16, 314, 44, 8);
+    ctx.roundRect(bx, by, bw, bh, 12);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#ffe082';
-    ctx.font = '700 12.5px ui-monospace, SFMono-Regular, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(surface.lastBanner, 1280 - 175, 43);
+    ctx.font = '800 23px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(`★ DISCOVERY LANDED: ${surface.lastBanner.title}`, bx + 20, by + 38);
+    ctx.fillStyle = '#9effef';
+    ctx.font = '700 17px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(surface.lastBanner.rewardLine, bx + 20, by + 68);
+    ctx.fillStyle = '#68f0b8';
+    ctx.font = '700 15px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(surface.lastBanner.effectLine, bx + 20, by + 95);
     ctx.restore();
   }
 
   return [
-    { id: 'ascend', x: 18, y: 16, w: 412, h: 94 },
+    { id: 'ascend', x: 18, y: 16, w: 512, h: 108 },
   ];
 }

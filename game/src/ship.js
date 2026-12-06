@@ -80,8 +80,8 @@ export function createExplorerShip() {
   };
 }
 
-/** Predict future inertial drift arc points for HUD/world trajectory visualization. */
-export function predictInertialArc(ship, steps = 10, stepDt = 0.12) {
+/** Predict curved inertial drift trajectory arc including solar gravity pull. */
+export function predictDriftTrajectoryArc(ship, steps = 16, stepDt = 0.11) {
   const pts = [];
   let px = ship.x;
   let py = ship.y;
@@ -89,8 +89,10 @@ export function predictInertialArc(ship, steps = 10, stepDt = 0.12) {
   let vy = ship.vy;
   const drag = Math.pow(0.86, stepDt);
   for (let i = 0; i < steps; i += 1) {
-    vx *= drag;
-    vy *= drag;
+    const r = Math.max(120, Math.hypot(px, py));
+    const pull = 3600 / (r * r);
+    vx = vx * drag - (px / r) * pull * stepDt * 60;
+    vy = vy * drag - (py / r) * pull * stepDt * 60;
     px += vx * stepDt;
     py += vy * stepDt;
     pts.push({ x: px, y: py });

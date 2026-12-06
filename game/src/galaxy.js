@@ -17,7 +17,7 @@ export const SITE_DEFINITIONS = [
     ringBand: 1,
     angleOffset: -0.48,
     orbitRadius: 560,
-    radius: 56,
+    radius: 76,
     hasRings: true,
     landable: true,
     palette: { core: '#3aa4d8', rim: '#a5ecff', glow: 'rgba(84, 206, 255, 0.32)', ring: '#78d8f7' },
@@ -35,7 +35,7 @@ export const SITE_DEFINITIONS = [
     ringBand: 1,
     angleOffset: 0.36,
     orbitRadius: 500,
-    radius: 36,
+    radius: 46,
     hasRings: false,
     landable: true,
     palette: { core: '#d95326', rim: '#ffbe6b', glow: 'rgba(255, 118, 48, 0.36)', fissure: '#ffd166' },
@@ -225,7 +225,7 @@ export const SITE_DEFINITIONS = [
     ringBand: 3,
     angleOffset: -0.58,
     orbitRadius: 1620,
-    radius: 48,
+    radius: 88,
     hasRings: true,
     palette: { core: '#f0b84c', rim: '#fff2be', glow: 'rgba(255, 206, 98, 0.50)', ring: '#50e4d8' },
     yields: { data: 120, credits: 500 },
@@ -234,11 +234,17 @@ export const SITE_DEFINITIONS = [
   },
 ];
 
+/** Reward multiplier scales up steeply from Inner Shoals (1x) to Deep Rim (4x). */
+export function computeRewardTierByRadius(ringBand) {
+  return ringBand === 3 ? 4 : ringBand === 2 ? 2 : 1;
+}
+
 export function createCelestialSite(def, rng) {
   const angle = def.angleOffset + randomRange(rng, -0.11, 0.11);
   const dist = def.orbitRadius + randomRange(rng, -24, 24);
   return {
     ...def,
+    rewardMultiplier: computeRewardTierByRadius(def.ringBand),
     x: Math.cos(angle) * dist,
     y: Math.sin(angle) * dist,
     angle,
@@ -250,6 +256,7 @@ export function createCelestialSite(def, rng) {
     surveyed: false,
     echoTimer: 0,
     echoColor: def.palette.rim,
+    anomalyPings: [],
   };
 }
 

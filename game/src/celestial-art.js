@@ -113,7 +113,38 @@ export function bakePlanetSprite(site, seed) {
   return { canvas: off, radius: spriteR, size };
 }
 
-/** Pre-bake sprites for every planetary body in the sector once on load. */
+/** Pre-bake a rich multi-layer deep nebula backdrop on an offscreen 640x400 canvas (<40ms). */
+export function bakeDeepNebulaCanvas(seed) {
+  const w = 640;
+  const h = 400;
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  const img = octx.createImageData(w, h);
+  const d = img.data;
+  const nSeed = hashSeedString(`${seed}:nebula`);
+
+  for (let py = 0; py < h; py += 1) {
+    const ny = py / h;
+    for (let px = 0; px < w; px += 1) {
+      const nx = px / w;
+      const f1 = fbmNoise2D(nSeed, nx * 3.8 + 1.1, ny * 2.6 + 0.7, 3);
+      const f2 = fbmNoise2D(nSeed + 503, nx * 5.2 + f1 * 1.1, ny * 3.4 + 2.3, 3);
+      const ridge = Math.pow(Math.max(0, 1 - Math.abs(f2 - 0.5) * 4.4), 1.8);
+      const mist = Math.max(0, f1 - 0.40) * 1.35;
+      const idx = (py * w + px) * 4;
+      d[idx] = clampByte(4 + mist * 28 + ridge * 68);
+      d[idx + 1] = clampByte(11 + mist * 72 + ridge * 58);
+      d[idx + 2] = clampByte(24 + mist * 98 + ridge * 44);
+      d[idx + 3] = 255;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  return off;
+}
+
+/** Pre-bake sprites and deep nebula canvas once on load. */
 export function bakeCelestialAtlas(sector) {
   const atlas = new Map();
   for (let i = 0; i < sector.sites.length; i += 1) {
@@ -122,6 +153,7 @@ export function bakeCelestialAtlas(sector) {
       atlas.set(site.id, bakePlanetSprite(site, sector.seed));
     }
   }
+  atlas.set('__nebula__', bakeDeepNebulaCanvas(sector.seed));
   return atlas;
 }
 
@@ -199,7 +231,7 @@ export function renderSolarProminences(ctx, star, cam, time, worldToScreen) {
   ctx.restore();
 }
 
-/** Render crystalline asteroid belt glints orbiting between Ring 1 and Ring 2. */
+/** Render faceted glowing crystalline asteroid stream orbiting between Ring 1 and Ring 2. */
 export function renderAsteroidBelt(ctx, sector, cam, time, worldToScreen) {
   const belt = sector.asteroidBelt;
   if (!belt) return;
@@ -210,57 +242,67 @@ export function renderAsteroidBelt(ctx, sector, cam, time, worldToScreen) {
     const wx = Math.cos(ang) * rock.orbitRadius;
     const wy = Math.sin(ang) * rock.orbitRadius;
     const pos = worldToScreen(wx, wy, cam);
-    if (pos.x < -12 || pos.x > 1292 || pos.y < -12 || pos.y > 812) continue;
-    ctx.fillStyle = rock.crystalline ? '#78f5e0' : '#96acc2';
+    if (pos.x < -16 || pos.x > 1296 || pos.y < -16 || pos.y > 816) continue;
+    const sz = rock.size * cam.zoom * 1.45;
     ctx.globalAlpha = rock.alpha;
+    ctx.fillStyle = rock.crystalline ? '#6ef8e4' : '#b2c8de';
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, rock.size * cam.zoom, 0, Math.PI * 2);
+    ctx.moveTo(pos.x, pos.y - sz);
+    ctx.lineTo(pos.x + sz * 0.9, pos.y - sz * 0.2);
+    ctx.lineTo(pos.x + sz * 0.5, pos.y + sz);
+    ctx.lineTo(pos.x - sz * 0.8, pos.y + sz * 0.4);
+    ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
 }
 
-/** Render the Heliopause Astral Gate with optional 3-beam awakening vortex. */
+/** Render the monumental Heliopause Astral Gate with 3 relay pylons & resonance beams. */
 export function renderAstralGateAwakening(ctx, gatePos, radius, keysHeld, awakened, cam, time) {
   ctx.save();
   ctx.translate(gatePos.x, gatePos.y);
 
-  const outerGlow = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius * (awakened ? 3.2 : 2.1));
-  outerGlow.addColorStop(0, awakened ? 'rgba(130, 255, 245, 0.92)' : 'rgba(255, 206, 98, 0.42)');
-  outerGlow.addColorStop(0.45, awakened ? 'rgba(255, 198, 92, 0.46)' : 'rgba(62, 186, 210, 0.18)');
+  const outerGlow = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius * (awakened ? 3.4 : 2.1));
+  outerGlow.addColorStop(0, awakened ? 'rgba(155, 255, 248, 0.96)' : 'rgba(255, 206, 98, 0.42)');
+  outerGlow.addColorStop(0.45, awakened ? 'rgba(255, 198, 92, 0.55)' : 'rgba(62, 186, 210, 0.18)');
   outerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = outerGlow;
   ctx.beginPath();
-  ctx.arc(0, 0, radius * (awakened ? 3.2 : 2.1), 0, Math.PI * 2);
+  ctx.arc(0, 0, radius * (awakened ? 3.4 : 2.1), 0, Math.PI * 2);
   ctx.fill();
 
-  // Three converging Precursor Resonance Beams when all 3 Keys are attuned or gate awakened.
   if (awakened || keysHeld >= 3) {
-    const beamAngles = [-2.25, 2.35, -0.35];
+    const beamAngles = [-2.22, 2.32, -0.32];
     for (let i = 0; i < beamAngles.length; i += 1) {
       const a = beamAngles[i];
-      const bx = Math.cos(a) * radius * 5.6;
-      const by = Math.sin(a) * radius * 5.6;
-      const px = Math.cos(a) * radius * 1.12;
-      const py = Math.sin(a) * radius * 1.12;
+      const bx = Math.cos(a) * radius * 5.2;
+      const by = Math.sin(a) * radius * 5.2;
+      const px = Math.cos(a) * radius * 1.15;
+      const py = Math.sin(a) * radius * 1.15;
 
       const beamGrad = ctx.createLinearGradient(bx, by, px, py);
-      beamGrad.addColorStop(0, 'rgba(72, 248, 226, 0.05)');
-      beamGrad.addColorStop(0.55, 'rgba(92, 246, 232, 0.88)');
+      beamGrad.addColorStop(0, 'rgba(72, 248, 226, 0.12)');
+      beamGrad.addColorStop(0.5, 'rgba(92, 246, 232, 0.95)');
       beamGrad.addColorStop(1, '#fff3b8');
       ctx.strokeStyle = beamGrad;
-      ctx.lineWidth = awakened ? 5.5 : 3;
+      ctx.lineWidth = awakened ? 9.5 : 4;
       ctx.beginPath();
       ctx.moveTo(bx, by);
       ctx.lineTo(px, py);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(bx, by);
       ctx.lineTo(px, py);
       ctx.stroke();
+
+      // Relay Pylon diamond node along the beam.
+      ctx.fillStyle = '#78fff0';
+      ctx.beginPath();
+      ctx.arc(px, py, 6.5 * cam.zoom, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 

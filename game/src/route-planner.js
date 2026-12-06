@@ -81,8 +81,8 @@ export function computeRouteOptions(ship, targetSite, sector, events) {
 export function renderHoloStarchart(ctx, sector, ship, events, routeOptions, layoutRect) {
   const { x, y, w, h } = layoutRect;
   const cx = x + w * 0.5;
-  const cy = y + h * 0.53;
-  const scale = (Math.min(w, h) * 0.43) / 1720;
+  const cy = y + h * 0.47;
+  const scale = (Math.min(w, h) * 0.37) / 1720;
   const toMap = (wx, wy) => ({ x: cx + wx * scale, y: cy + wy * scale });
 
   const hitboxes = [];
@@ -117,37 +117,50 @@ export function renderHoloStarchart(ctx, sector, ship, events, routeOptions, lay
 
   // Encroaching Pulsar Tide crimson radiation zone outside tideRadius.
   const tideR = getPulsarTideRadius(events) * scale;
-  ctx.fillStyle = 'rgba(214, 58, 72, 0.14)';
+  ctx.fillStyle = 'rgba(224, 52, 68, 0.22)';
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.arc(cx, cy, Math.max(40, tideR), 0, Math.PI * 2, true);
   ctx.fill();
 
   ctx.strokeStyle = '#ff6b72';
-  ctx.lineWidth = 2.2;
-  ctx.setLineDash([10, 6]);
+  ctx.lineWidth = 3.6;
+  ctx.setLineDash([12, 7]);
   ctx.beginPath();
   ctx.arc(cx, cy, Math.max(40, tideR), 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  ctx.fillStyle = '#ff8c92';
-  ctx.font = '700 10.5px ui-monospace, SFMono-Regular, monospace';
+  // Pulsar Tide bold callout pill on left edge of map.
+  ctx.fillStyle = 'rgba(56, 12, 22, 0.92)';
+  ctx.strokeStyle = '#ff6b72';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(x + 18, y + 66, 252, 32, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ff9aa0';
+  ctx.font = '800 14.5px ui-monospace, SFMono-Regular, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`PULSAR TIDE WAVEFRONT · R=${getPulsarTideRadius(events)}km`, x + 18, y + 66);
+  ctx.fillText(`⚠ PULSAR TIDE · R=${getPulsarTideRadius(events)}km`, x + 28, y + 87);
 
-  // Orbital rings.
-  const ringNames = ['INNER SHOALS', 'VELA DRIFT', 'HELIOPAUSE RIM'];
+  // Orbital rings with reward-multiplier badges ("map that rewards going further").
+  const ringBadges = [
+    { label: '1× INNER', color: 'rgba(138, 212, 248, 0.72)' },
+    { label: '2× DRIFT', color: 'rgba(116, 242, 220, 0.82)' },
+    { label: '★ 4× DEEP RIM REWARDS', color: '#ffe078' },
+  ];
   for (let i = 0; i < sector.ringRadii.length; i += 1) {
     const r = sector.ringRadii[i] * scale;
-    ctx.strokeStyle = 'rgba(98, 198, 245, 0.24)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = i === 2 ? 'rgba(255, 214, 102, 0.42)' : 'rgba(98, 198, 245, 0.28)';
+    ctx.lineWidth = i === 2 ? 2 : 1.3;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(138, 212, 248, 0.55)';
-    ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(ringNames[i], cx, cy + r - 5);
+    ctx.fillStyle = ringBadges[i].color;
+    ctx.font = '800 13px ui-monospace, SFMono-Regular, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(ringBadges[i].label, cx, cy + r - 6);
   }
 
   // Hazard ion pockets.
@@ -174,25 +187,23 @@ export function renderHoloStarchart(ctx, sector, ship, events, routeOptions, lay
   ctx.arc(cx, cy, 22, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dual Route Trajectories to selected site.
+  // Dual Route Trajectories to selected site (bold graphical SAFE vs RISK lines).
   const targetSite = sector.sites.find((s) => s.id === ship.targetId);
   if (targetSite && routeOptions) {
     const pShip = toMap(ship.x, ship.y);
     const pDst = toMap(targetSite.x, targetSite.y);
     const pCtrl = toMap(routeOptions.safe.ctrlX, routeOptions.safe.ctrlY);
 
-    // Safe curved slingshot path (cyan).
-    ctx.strokeStyle = ship.routeMode === 'safe' ? '#5cf8e4' : 'rgba(92, 248, 228, 0.42)';
-    ctx.lineWidth = ship.routeMode === 'safe' ? 3.2 : 1.6;
-    ctx.setLineDash([7, 5]);
+    ctx.strokeStyle = '#5cf8e4';
+    ctx.lineWidth = ship.routeMode === 'safe' ? 5 : 3;
+    ctx.setLineDash([8, 5]);
     ctx.beginPath();
     ctx.moveTo(pShip.x, pShip.y);
     ctx.quadraticCurveTo(pCtrl.x, pCtrl.y, pDst.x, pDst.y);
     ctx.stroke();
 
-    // Fast direct shortcut path (amber-coral).
-    ctx.strokeStyle = ship.routeMode === 'fast' ? '#ffb05c' : 'rgba(255, 176, 92, 0.45)';
-    ctx.lineWidth = ship.routeMode === 'fast' ? 3.2 : 1.6;
+    ctx.strokeStyle = '#ff8c42';
+    ctx.lineWidth = ship.routeMode === 'fast' ? 5 : 3;
     ctx.beginPath();
     ctx.moveTo(pShip.x, pShip.y);
     ctx.lineTo(pDst.x, pDst.y);
@@ -200,22 +211,23 @@ export function renderHoloStarchart(ctx, sector, ship, events, routeOptions, lay
     ctx.setLineDash([]);
   }
 
-  // Celestial sites + Fog-of-War shroud for undiscovered sites.
+  // Celestial sites + outer 4x unknown reward markers.
   for (let i = 0; i < sector.sites.length; i += 1) {
     const site = sector.sites[i];
     const sp = toMap(site.x, site.y);
-    const r = site.kind === 'gate' ? 9 : site.kind === 'station' ? 7 : 6;
+    const r = site.kind === 'gate' ? 12 : site.kind === 'station' ? 9 : 8;
     if (!site.discovered) {
-      ctx.fillStyle = 'rgba(12, 26, 48, 0.82)';
-      ctx.strokeStyle = 'rgba(130, 172, 212, 0.38)';
+      ctx.fillStyle = 'rgba(28, 24, 12, 0.88)';
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y, 13, 0, Math.PI * 2);
+      ctx.arc(sp.x, sp.y, 15, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = 'rgba(160, 198, 232, 0.72)';
-      ctx.font = '700 10px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillStyle = '#ffe078';
+      ctx.font = '800 12px ui-monospace, SFMono-Regular, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('?', sp.x, sp.y + 3.5);
+      ctx.fillText('★4×', sp.x, sp.y + 4);
       continue;
     }
 
@@ -226,16 +238,16 @@ export function renderHoloStarchart(ctx, sector, ship, events, routeOptions, lay
 
     if (site.id === ship.targetId) {
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y, r + 5, 0, Math.PI * 2);
+      ctx.arc(sp.x, sp.y, r + 6, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    ctx.fillStyle = '#e2f2ff';
-    ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = '#e8f5ff';
+    ctx.font = '700 11.5px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(site.name, sp.x, sp.y + r + 12);
+    ctx.fillText(site.name, sp.x, sp.y + r + 14);
     hitboxes.push({ id: `map-site:${site.id}`, x: sp.x - 16, y: sp.y - 16, w: 32, h: 32 });
   }
 
@@ -246,56 +258,57 @@ export function renderHoloStarchart(ctx, sector, ship, events, routeOptions, lay
   ctx.rotate(ship.angle);
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.moveTo(10, 0);
-  ctx.lineTo(-7, -5.5);
-  ctx.lineTo(-7, 5.5);
+  ctx.moveTo(12, 0);
+  ctx.lineTo(-8, -6.5);
+  ctx.lineTo(-8, 6.5);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 
-  // Header bar inside Starchart.
+  // Bold 22px Header bar inside Starchart (readable at 256x160!).
+  const surveyedCount = sector.sites.filter((s) => s.surveyed).length;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#7bf5e2';
-  ctx.font = '800 14px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText('TACTICAL HOLO-STARCHART · ROUTE DECISION', x + 18, y + 28);
+  ctx.font = '800 22px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText('TACTICAL STARCHART · SAFE vs RISK', x + 18, y + 32);
   ctx.fillStyle = '#ffd684';
-  ctx.font = '700 11.5px ui-monospace, SFMono-Regular, monospace';
+  ctx.font = '800 16px ui-monospace, SFMono-Regular, monospace';
   ctx.fillText(
-    `SOL ${formatMissionClock(events.elapsed)}  ·  FUEL ${ship.fuel.toFixed(1)}/${ship.maxFuel} Δv  ·  [TAB] SWITCH ROUTE  ·  [M] CLOSE`,
+    `SOL ${formatMissionClock(events.elapsed)} · SITES ${surveyedCount}/${sector.sites.length} · FUEL ${ship.fuel.toFixed(0)}/${ship.maxFuel} Δv`,
     x + 18,
-    y + 48,
+    y + 56,
   );
 
-  // Bottom Dual Route Comparison Cards inside Starchart.
+  // High-Contrast Bottom Dual Route Comparison Cards inside Starchart.
   if (routeOptions) {
     const cards = [
-      { opt: routeOptions.safe, accent: '#5cf8e4', sub: '0% Hull Risk · Slingshot Arc' },
-      { opt: routeOptions.fast, accent: '#ffb05c', sub: `${routeOptions.fast.hullRisk}% Ion Risk · Direct Cut` },
+      { opt: routeOptions.safe, accent: '#5cf8e4', title: 'SAFE SLINGSHOT', sub: '0% Hull Risk · Curved Arc' },
+      { opt: routeOptions.fast, accent: '#ff964f', title: 'RISK ION CUT', sub: `${routeOptions.fast.hullRisk}% Storm Risk · Direct` },
     ];
     for (let i = 0; i < cards.length; i += 1) {
       const c = cards[i];
       const active = ship.routeMode === c.opt.mode;
-      const cw = Math.min(285, Math.floor((w - 52) * 0.5));
+      const cw = Math.min(340, Math.floor((w - 52) * 0.5));
       const cxCard = x + 18 + i * (cw + 16);
-      const cyCard = y + h - 78;
-      ctx.fillStyle = active ? 'rgba(18, 48, 72, 0.94)' : 'rgba(9, 20, 38, 0.84)';
-      ctx.strokeStyle = active ? c.accent : 'rgba(130, 175, 215, 0.35)';
-      ctx.lineWidth = active ? 2 : 1.2;
+      const cyCard = y + h - 94;
+      ctx.fillStyle = active ? 'rgba(18, 48, 72, 0.96)' : 'rgba(9, 20, 38, 0.88)';
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = active ? 2.6 : 1.6;
       ctx.beginPath();
-      ctx.roundRect(cxCard, cyCard, cw, 62, 8);
+      ctx.roundRect(cxCard, cyCard, cw, 78, 9);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = c.accent;
-      ctx.font = '800 12px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(`${active ? '▶ ' : ''}${c.opt.label}`, cxCard + 12, cyCard + 21);
+      ctx.font = '800 17px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(`${active ? '▶ ' : ''}${c.title}`, cxCard + 14, cyCard + 25);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(`-${c.opt.deltaV} Δv  ·  ${c.opt.etaSeconds}s ETA  ·  ${c.opt.distance}km`, cxCard + 12, cyCard + 39);
-      ctx.fillStyle = '#bcd8f2';
-      ctx.font = '500 11px ui-sans-serif, system-ui, sans-serif';
-      ctx.fillText(c.sub, cxCard + 12, cyCard + 55);
-      hitboxes.push({ id: `route-${c.opt.mode}`, x: cxCard, y: cyCard, w: cw, h: 62 });
+      ctx.font = '800 16px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(`-${c.opt.deltaV} Δv · ${c.opt.etaSeconds}s ETA`, cxCard + 14, cyCard + 49);
+      ctx.fillStyle = '#cde6ff';
+      ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillText(c.sub, cxCard + 14, cyCard + 69);
+      hitboxes.push({ id: `route-${c.opt.mode}`, x: cxCard, y: cyCard, w: cw, h: 78 });
     }
   }
   ctx.restore();

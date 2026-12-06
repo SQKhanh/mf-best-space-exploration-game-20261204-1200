@@ -42,74 +42,74 @@ export function getActiveHudRects(events, scanner) {
     return [{ x: 16, y: 36, w: 416, h: 728 }];
   }
   const rects = [
-    { x: 12, y: 12, w: 342, h: 204 },
-    { x: SCREEN_W - 362, y: 12, w: 350, h: 206 },
-    { x: 12, y: SCREEN_H - 84, w: 626, h: 74 },
+    { x: 12, y: 12, w: 386, h: 218 },
+    { x: SCREEN_W - 390, y: 12, w: 378, h: 196 },
+    { x: 12, y: SCREEN_H - 86, w: 632, h: 76 },
     { x: SCREEN_W - 228, y: SCREEN_H - 226, w: 216, h: 216 },
   ];
   if (scanner && scanner.banner) {
-    rects.push({ x: (SCREEN_W - 430) * 0.5, y: 12, w: 430, h: 60 });
+    rects.push({ x: (SCREEN_W - 430) * 0.5, y: 12, w: 430, h: 62 });
   }
   if (events.screen === 'end' && events.outcome === 'gate-victory') {
-    rects.push({ x: 290, y: 644, w: 700, h: 142 });
+    rects.push({ x: 240, y: 636, w: 800, h: 150 });
   }
   return rects;
 }
 
 export function renderFlightHud(ctx, ship, sector, events, routeOptions, nearestSite) {
-  // Top-Left Telemetry & Resources Card.
-  drawPanel(ctx, 18, 16, 330, 152);
+  // Top-Left Telemetry & Resources Card (enlarged typography for 768x480 contact sheet legibility).
+  drawPanel(ctx, 18, 16, 376, 162);
   ctx.save();
   ctx.fillStyle = '#8ad8ff';
-  ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText('ISV ASTROLABE-9 · TELEMETRY', 32, 37);
+  ctx.font = '800 13.5px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText('ISV ASTROLABE-9 · TELEMETRY', 32, 38);
 
   ctx.fillStyle = '#e8f4ff';
-  ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
-  ctx.fillText('Cryo-Fuel (Δv)', 32, 59);
+  ctx.font = '700 14px ui-sans-serif, system-ui, sans-serif';
+  ctx.fillText('FUEL (Δv)', 32, 62);
   ctx.fillStyle = ship.fuel < 25 ? '#ff7c66' : '#58f0e0';
-  ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
+  ctx.font = '800 16px ui-monospace, SFMono-Regular, monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`${ship.fuel.toFixed(1)} / ${ship.maxFuel}`, 334, 59);
+  ctx.fillText(`${ship.fuel.toFixed(1)} / ${ship.maxFuel}`, 380, 62);
   ctx.textAlign = 'left';
-  drawMeterBar(ctx, 32, 65, 302, 8, ship.fuel / ship.maxFuel, ship.fuel < 25 ? '#ff6b57' : '#3ee6d0');
+  drawMeterBar(ctx, 32, 68, 348, 10, ship.fuel / ship.maxFuel, ship.fuel < 25 ? '#ff6b57' : '#3ee6d0');
 
   ctx.fillStyle = '#e8f4ff';
-  ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
-  ctx.fillText('Hull Integrity', 32, 91);
+  ctx.font = '700 14px ui-sans-serif, system-ui, sans-serif';
+  ctx.fillText('HULL', 32, 98);
   ctx.fillStyle = ship.hull < 30 ? '#ff7c66' : '#7ac8ff';
-  ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
+  ctx.font = '800 16px ui-monospace, SFMono-Regular, monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`${Math.round(ship.hull)} / ${ship.maxHull}%`, 334, 91);
+  ctx.fillText(`${Math.round(ship.hull)} / ${ship.maxHull}%`, 380, 98);
   ctx.textAlign = 'left';
-  drawMeterBar(ctx, 32, 97, 302, 8, ship.hull / ship.maxHull, ship.hull < 30 ? '#ff6b57' : '#5bb6ff');
+  drawMeterBar(ctx, 32, 104, 348, 10, ship.hull / ship.maxHull, ship.hull < 30 ? '#ff6b57' : '#5bb6ff');
 
   const resources = [
-    { label: 'ALLOYS', val: ship.cargo.alloys, color: '#f4b966' },
-    { label: 'ISOTOPES', val: ship.cargo.isotopes, color: '#64f0d8' },
+    { label: 'ALLOY', val: ship.cargo.alloys, color: '#f4b966' },
+    { label: 'ISO', val: ship.cargo.isotopes, color: '#64f0d8' },
     { label: 'DATA', val: ship.cargo.data, color: '#84c8ff' },
     { label: 'KEYS', val: `${ship.cargo.keys}/3`, color: '#ffe078' },
-    { label: 'CREDITS', val: ship.cargo.credits, color: '#a8f29e' },
+    { label: 'CR', val: ship.cargo.credits, color: '#a8f29e' },
   ];
   for (let i = 0; i < resources.length; i += 1) {
-    const rx = 32 + i * 61;
-    ctx.fillStyle = 'rgba(170, 204, 236, 0.75)';
-    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(resources[i].label, rx, 126);
+    const rx = 32 + i * 70;
+    ctx.fillStyle = 'rgba(170, 204, 236, 0.80)';
+    ctx.font = '700 11px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(resources[i].label, rx, 136);
     ctx.fillStyle = resources[i].color;
-    ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(String(resources[i].val), rx, 145);
+    ctx.font = '800 17px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(String(resources[i].val), rx, 158);
   }
 
   const remain = Math.max(0, TIDE_LIMIT_SECONDS - events.elapsed);
-  drawPanel(ctx, 18, 176, 330, 34, 'rgba(244, 193, 94, 0.45)');
+  drawPanel(ctx, 18, 184, 376, 38, 'rgba(244, 193, 94, 0.50)');
   ctx.fillStyle = '#ffd684';
-  ctx.font = '700 11.5px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText(`SOL ${formatMissionClock(events.elapsed)} · TIDE -${formatMissionClock(remain)}`, 32, 197);
+  ctx.font = '800 14px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText(`SOL ${formatMissionClock(events.elapsed)} · TIDE -${formatMissionClock(remain)}`, 32, 208);
   const surveyed = sector.sites.filter((s) => s.surveyed).length;
   ctx.textAlign = 'right';
   ctx.fillStyle = '#cde8ff';
-  ctx.fillText(`SITES ${surveyed}/${sector.sites.length}`, 334, 197);
+  ctx.fillText(`SITES ${surveyed}/${sector.sites.length}`, 380, 208);
   ctx.restore();
 
   // Bottom-Left Controls & Active Target Strip (hidden on Victory Ribbon so nothing overlaps).
@@ -178,28 +178,28 @@ export function renderFlightHud(ctx, ship, sector, events, routeOptions, nearest
 }
 
 export function renderSurveyChronicle(ctx, scanner) {
-  const x = SCREEN_W - 356;
+  const x = SCREEN_W - 384;
   const y = 16;
-  const w = 338;
-  const shown = scanner.chronicle.slice(0, 4);
-  const h = 44 + shown.length * 38;
+  const w = 366;
+  const shown = scanner.chronicle.slice(0, 3);
+  const h = 48 + shown.length * 46;
 
-  drawPanel(ctx, x, y, w, h, 'rgba(90, 228, 212, 0.45)');
+  drawPanel(ctx, x, y, w, h, 'rgba(90, 228, 212, 0.48)');
   ctx.save();
   ctx.fillStyle = '#7bf5e2';
-  ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText('SURVEY CHRONICLE · LOG', x + 14, y + 23);
+  ctx.font = '800 14px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText('SURVEY LOG · DISCOVERIES', x + 16, y + 25);
 
   for (let i = 0; i < shown.length; i += 1) {
     const entry = shown[i];
-    const ey = y + 40 + i * 38;
+    const ey = y + 44 + i * 46;
     ctx.fillStyle = i === 0 ? '#ffd87a' : '#8ed6ff';
-    ctx.font = '700 10.5px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(`[${entry.sol}] ${entry.title}`, x + 14, ey + 10);
+    ctx.font = '800 13px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(`[${entry.sol}] ${entry.title}`, x + 16, ey + 11);
 
-    ctx.fillStyle = '#d4e8fa';
-    ctx.font = '500 10.5px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText(entry.detail, x + 14, ey + 26);
+    ctx.fillStyle = '#e0f0ff';
+    ctx.font = '600 12.5px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(entry.detail, x + 16, ey + 30);
   }
   ctx.restore();
 
@@ -388,22 +388,18 @@ export function renderSideEngineeringBay(ctx, ship, station) {
   const hitboxes = [];
   ctx.save();
   ctx.fillStyle = '#ffd166';
-  ctx.font = '800 16px ui-sans-serif, system-ui, sans-serif';
+  ctx.font = '800 20px ui-sans-serif, system-ui, sans-serif';
   ctx.fillText(station.name.toUpperCase(), x + 18, y + 34);
   ctx.fillStyle = '#9dd8ff';
-  ctx.font = '700 11px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText('ORBITAL DRYDOCK & UPGRADES', x + 18, y + 54);
+  ctx.font = '700 13px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText('DRYDOCK & UPGRADES', x + 18, y + 56);
 
-  // Resource summary grid.
   ctx.fillStyle = '#e8f5ff';
-  ctx.font = '700 11.5px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText(`FUEL ${ship.fuel.toFixed(0)}/${ship.maxFuel} Δv   HULL ${Math.round(ship.hull)}%`, x + 18, y + 82);
+  ctx.font = '800 15px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText(`FUEL ${ship.fuel.toFixed(0)}/${ship.maxFuel} Δv · HULL ${Math.round(ship.hull)}%`, x + 18, y + 84);
   ctx.fillStyle = '#ffe078';
-  ctx.fillText(
-    `${ship.cargo.credits} CR · ${ship.cargo.alloys} AL · ${ship.cargo.isotopes} ISO · ${ship.cargo.keys}/3 KEYS`,
-    x + 18,
-    y + 102,
-  );
+  ctx.font = '700 13px ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText(`${ship.cargo.credits} CR · ${ship.cargo.alloys} AL · ${ship.cargo.keys}/3 KEYS`, x + 18, y + 106);
 
   const actions = [
     { id: 'refuel', label: '[F] Refuel & Hull' },
@@ -455,25 +451,25 @@ export function renderSideEngineeringBay(ctx, ship, station) {
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 14px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText(`[${def.key}] ${def.name}`, x + 30, ry + 26);
+    ctx.font = '800 17px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(`[${def.key}] ${def.name}`, x + 30, ry + 28);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = lvl >= def.maxLevel ? '#68f0b8' : '#7bf5e2';
-    ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(`Lv.${lvl}/${def.maxLevel}`, x + 18 + rw - 12, ry + 26);
+    ctx.font = '800 16px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(`LV.${lvl}/${def.maxLevel}`, x + 18 + rw - 12, ry + 28);
     ctx.textAlign = 'left';
 
     ctx.fillStyle = '#b4dcff';
-    ctx.font = '500 12px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText(def.summary, x + 30, ry + 52);
+    ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(def.summary, x + 30, ry + 56);
 
     ctx.fillStyle = lvl >= def.maxLevel ? '#68f0b8' : affordable ? '#ffe078' : '#8ea8c6';
-    ctx.font = '700 11.5px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = '700 12.5px ui-monospace, SFMono-Regular, monospace';
     const costText = lvl >= def.maxLevel
       ? 'INSTALLED MAX'
       : `COST: ${cost.credits} CR · ${cost.alloys} AL · ${cost.isotopes} ISO`;
-    ctx.fillText(costText, x + 30, ry + 80);
+    ctx.fillText(costText, x + 30, ry + 84);
 
     hitboxes.push({ id: `upgrade-${i}`, x: x + 18, y: ry, w: rw, h: rh });
   }
@@ -528,47 +524,47 @@ export function renderMissionDebrief(ctx, ship, sector, events) {
   const won = events.outcome === 'gate-victory' || events.outcome === 'extracted';
   const surveyed = sector.sites.filter((s) => s.surveyed).length;
 
-  // For Astral Gate victory, dock a sleek bottom Triumph Ribbon so the glowing Gate shines unobstructed!
+  // For Astral Gate victory, dock a bold bottom Triumph Ribbon so the blazing Gate shines unobstructed!
   if (events.outcome === 'gate-victory') {
-    const w = 680;
-    const h = 132;
+    const w = 780;
+    const h = 142;
     const x = (SCREEN_W - w) * 0.5;
-    const y = SCREEN_H - h - 18;
-    drawPanel(ctx, x, y, w, h, '#68f0b8', 'rgba(6, 13, 27, 0.90)');
+    const y = SCREEN_H - h - 14;
+    drawPanel(ctx, x, y, w, h, '#68f0b8', 'rgba(6, 13, 27, 0.92)');
 
     ctx.save();
     ctx.fillStyle = '#68f0b8';
-    ctx.font = '800 22px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('ASTRAL GATE AWAKENED — CORRIDOR OPEN!', x + 24, y + 36);
+    ctx.font = '800 26px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('ASTRAL GATE AWAKENED · CORRIDOR OPEN!', x + 24, y + 40);
 
     ctx.fillStyle = '#ffe078';
-    ctx.font = '800 16px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = '800 20px ui-monospace, SFMono-Regular, monospace';
     ctx.fillText(
-      `SCORE ${events.score}  ·  SITES ${surveyed}/${sector.sites.length}  ·  KEYS ${ship.cargo.keys}/3  ·  SOL ${formatMissionClock(events.elapsed)}`,
+      `SCORE ${events.score} · ${surveyed}/${sector.sites.length} SITES · ${ship.cargo.keys}/3 KEYS · SOL ${formatMissionClock(events.elapsed)}`,
       x + 24,
-      y + 66,
+      y + 76,
     );
 
-    ctx.fillStyle = '#cde8ff';
-    ctx.font = '600 12.5px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = '#d4ecff';
+    ctx.font = '700 15px ui-sans-serif, system-ui, sans-serif';
     ctx.fillText(
-      `Alloys ${ship.cargo.alloys} · Isotopes ${ship.cargo.isotopes} · Survey Data ${ship.cargo.data} · Credits ${ship.cargo.credits} CR`,
+      `Alloys ${ship.cargo.alloys} · Isotopes ${ship.cargo.isotopes} · Data ${ship.cargo.data} · ${ship.cargo.credits} CR`,
       x + 24,
-      y + 92,
+      y + 108,
     );
 
-    const btnW = 210;
-    const btnH = 38;
+    const btnW = 195;
+    const btnH = 42;
     const btnX = x + w - btnW - 22;
-    const btnY = y + h - 50;
+    const btnY = y + h - 54;
     ctx.fillStyle = '#24b4a8';
     ctx.beginPath();
     ctx.roundRect(btnX, btnY, btnW, btnH, 7);
     ctx.fill();
     ctx.fillStyle = '#04121b';
-    ctx.font = '800 12.5px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = '800 14px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('[R / CLICK] NEW RUN', btnX + btnW * 0.5, btnY + 24);
+    ctx.fillText('[R / CLICK] NEW RUN', btnX + btnW * 0.5, btnY + 26);
     ctx.restore();
     return [{ id: 'restart', x: btnX, y: btnY, w: btnW, h: btnH }];
   }

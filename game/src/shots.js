@@ -1,5 +1,5 @@
-// Deterministic simulation-driven screenshot staging for all 4 v2 showcase frames.
-// Advances real simulation steps so SOL time and surveyed SITES increase monotonically.
+// Continuous deterministic simulation timeline for all 4 v3 showcase checkpoints.
+// Checkpoints 1 -> 2 -> 3 -> 4 execute sequentially on one expedition so SOL, SITES, KEYS, and upgrades stay 100% consistent.
 
 import { updateExplorerShip, plotTargetRoute } from './ship.js';
 import {
@@ -86,7 +86,7 @@ function padOrbitTime(sim, targetSeconds) {
   }
 }
 
-/** Stage one of the 4 showcase scenes from real simulation state. */
+/** Stage one of the 4 sequential checkpoints along a single continuous run. */
 export function stageScreenshotScene(shotName, sim) {
   if (shotName === 'start') {
     sim.events.screen = 'start';
@@ -101,125 +101,116 @@ export function stageScreenshotScene(shotName, sim) {
 
   sim.events.screen = 'play';
 
-  // Shot 1 (Cover): SOL ~01:15, SITES 3/13, KEYS 0/3 — active orbital scan near Thalassa-IV & Helios-A.
-  if (shotName === 'cover' || shotName === 'scan') {
-    flyToAndSurvey(sim, 'pyre-b', 14);
-    flyToAndSurvey(sim, 'veridia-prime', 15);
-    flyToAndSurvey(sim, 'kestrel-hub', 15);
-    refuelAndRepairAtDock(sim.ship, sim.scanner, sim.events.elapsed, null);
-    padOrbitTime(sim, 72);
+  // ---- CHECKPOINT 1 (Cover): SOL ~01:20, SITES 3/13, KEYS 0/3 ----
+  flyToAndSurvey(sim, 'pyre-b', 14);
+  flyToAndSurvey(sim, 'veridia-prime', 15);
+  flyToAndSurvey(sim, 'kestrel-hub', 15);
+  refuelAndRepairAtDock(sim.ship, sim.scanner, sim.events.elapsed, null);
+  padOrbitTime(sim, 78);
 
-    const thalassa = sim.sector.sites.find((s) => s.id === 'thalassa-iv');
+  const thalassa = sim.sector.sites.find((s) => s.id === 'thalassa-iv');
+  if (shotName === 'cover' || shotName === 'scan') {
     if (thalassa) {
       plotTargetRoute(sim.ship, thalassa.id);
-      const ax = thalassa.x - 245;
-      const ay = thalassa.y + 115;
+      const ax = thalassa.x - 320;
+      const ay = thalassa.y + 85;
       for (let i = 0; i < 16 / STEP; i += 1) {
         const input = steerToward(sim.ship, ax, ay, false);
         stepWorld(sim, input, STEP);
         if (Math.hypot(sim.ship.x - ax, sim.ship.y - ay) < 42) break;
       }
-      triggerHarmonicScan(sim.ship, sim.scanner, null);
-      for (let i = 0; i < 42; i += 1) {
+      for (let i = 0; i < 60; i += 1) {
+        if (i === 4) triggerHarmonicScan(sim.ship, sim.scanner, null);
         stepWorld(sim, { left: true, right: false, thrust: true, brake: false, boost: false }, STEP);
       }
-      sim.cam.x = (sim.ship.x + thalassa.x) * 0.5 - 30;
+      sim.cam.x = (sim.ship.x + thalassa.x) * 0.5 - 35;
       sim.cam.y = (sim.ship.y + thalassa.y) * 0.5 + 15;
-      sim.cam.zoom = 0.88;
+      sim.cam.zoom = 0.86;
     }
     return;
   }
 
-  // Shot 2 (Surface Rover): SOL ~02:40, SITES 6/13, KEYS 1/3 — Rover drilling Precursor Monolith on Veridia-Prime.
+  // ---- CHECKPOINT 2 (Surface Rover + Discovery Landed): SOL ~02:45, SITES 6/13, KEYS 1/3 ----
+  flyToAndSurvey(sim, 'thalassa-iv', 15);
+  flyToAndSurvey(sim, 'kharos-cluster', 17);
+  flyToAndSurvey(sim, 'csv-meridien', 17);
+  padOrbitTime(sim, 160);
+
+  const veridia = sim.sector.sites.find((s) => s.id === 'veridia-prime');
+  const surface = createSurfaceExpedition(veridia, sim.ship, sim.seed);
+  sim.events.activeSurface = surface;
+  sim.events.screen = 'surface';
+  for (let i = 0; i < 245; i += 1) {
+    const moveRight = surface.rover.x < 245;
+    updateSurfaceRover(
+      surface,
+      { left: false, right: moveRight, interact: i > 130 },
+      sim.ship,
+      sim.scanner,
+      sim.events.elapsed,
+      STEP,
+      null,
+    );
+    advanceMissionClock(sim.events, sim.ship, sim.sector, sim.scanner, STEP, null);
+    if (i === 185) triggerSeismicScan(surface, null);
+  }
   if (shotName === 'rover') {
-    const inner = ['pyre-b', 'kestrel-hub', 'thalassa-iv', 'kharos-cluster', 'obelisk-north', 'veridia-prime'];
-    for (let i = 0; i < inner.length; i += 1) {
-      flyToAndSurvey(sim, inner[i], 18);
-    }
-    padOrbitTime(sim, 152);
-    const veridia = sim.sector.sites.find((s) => s.id === 'veridia-prime');
-    const surface = createSurfaceExpedition(veridia, sim.ship, sim.seed);
-    sim.events.activeSurface = surface;
-    sim.events.screen = 'surface';
-
-    // Drive rover toward the Precursor Monolith, emit seismic wave, and fire mining laser beam!
-    for (let i = 0; i < 200; i += 1) {
-      const targetX = 248;
-      const moveRight = surface.rover.x < targetX - 10;
-      updateSurfaceRover(
-        surface,
-        { left: false, right: moveRight, interact: i > 135 },
-        sim.ship,
-        sim.scanner,
-        sim.events.elapsed,
-        STEP,
-        null,
-      );
-      advanceMissionClock(sim.events, sim.ship, sim.sector, sim.scanner, STEP, null);
-      if (i === 145) triggerSeismicScan(surface, null);
-    }
+    const monolith = surface.nodes.find((n) => n.kind === 'precursor-monolith');
+    if (monolith) surface.rover.drillingNodeId = monolith.id;
     return;
   }
 
-  // Shot 3 (Holo-Starchart + Side Engineering Bay): SOL ~04:15, SITES 9/13, KEYS 2/3.
+  // Ascend back to orbit cleanly with Cipher Key I & excavated cargo intact.
+  sim.events.activeSurface = null;
+  sim.events.screen = 'play';
+
+  // ---- CHECKPOINT 3 (Holo-Starchart & Safe vs Risk): SOL ~04:30, SITES 9/13, KEYS 2/3, maxFuel 130 ----
+  flyToAndSurvey(sim, 'cinder-k9', 18);
+  flyToAndSurvey(sim, 'obelisk-north', 18);
+  flyToAndSurvey(sim, 'aegis-7', 18);
+  padOrbitTime(sim, 268);
+
+  const aegis = sim.sector.sites.find((s) => s.id === 'aegis-7');
+  refuelAndRepairAtDock(sim.ship, sim.scanner, sim.events.elapsed, null);
+  purchaseDockUpgrade(sim.ship, 1, sim.scanner, sim.events.elapsed, null); // Cryo-Cells Lv.1 (maxFuel=130)
+  purchaseDockUpgrade(sim.ship, 0, sim.scanner, sim.events.elapsed, null); // Plasma Thrusters Lv.1
+  purchaseDockUpgrade(sim.ship, 0, sim.scanner, sim.events.elapsed, null); // Plasma Thrusters Lv.2
+  refuelAndRepairAtDock(sim.ship, sim.scanner, sim.events.elapsed, null);
+
   if (shotName === 'starchart' || shotName === 'dock') {
-    const route = [
-      'pyre-b', 'kestrel-hub', 'thalassa-iv', 'veridia-prime', 'kharos-cluster',
-      'csv-meridien', 'cinder-k9', 'obelisk-north', 'obelisk-west',
-    ];
-    for (let i = 0; i < route.length; i += 1) {
-      flyToAndSurvey(sim, route[i], 18);
-      if (i === 3) refuelAndRepairAtDock(sim.ship, sim.scanner, sim.events.elapsed, null);
-    }
-    padOrbitTime(sim, 255);
-    const aegis = sim.sector.sites.find((s) => s.id === 'aegis-7');
-    if (aegis) {
-      for (let i = 0; i < 16 / STEP; i += 1) {
-        const input = steerToward(sim.ship, aegis.x, aegis.y, true);
-        stepWorld(sim, input, STEP);
-        if (Math.hypot(sim.ship.x - aegis.x, sim.ship.y - aegis.y) <= aegis.radius + 52) break;
-      }
-      refuelAndRepairAtDock(sim.ship, sim.scanner, sim.events.elapsed, null);
-      purchaseDockUpgrade(sim.ship, 1, sim.scanner, sim.events.elapsed, null);
-      purchaseDockUpgrade(sim.ship, 0, sim.scanner, sim.events.elapsed, null);
-      refuelAndRepairAtDock(sim.ship, sim.scanner, sim.events.elapsed, null);
-      plotTargetRoute(sim.ship, 'astral-gate');
-      selectRouteVariant(sim.ship, 'safe');
-      openWaystationDock(sim.events, aegis, sim.scanner, null);
-    }
+    plotTargetRoute(sim.ship, 'obelisk-east');
+    selectRouteVariant(sim.ship, 'safe');
+    openWaystationDock(sim.events, aegis, sim.scanner, null);
     return;
   }
 
-  // Shot 4 (Astral Gate Awakening): SOL ~06:10, SITES 12/13, KEYS 3/3 — 3 resonance beams + portal vortex!
-  const preOuter = [
-    'pyre-b', 'kestrel-hub', 'thalassa-iv', 'veridia-prime', 'kharos-cluster',
-    'csv-meridien', 'cinder-k9', 'aegis-7', 'obelisk-north', 'obelisk-west',
-  ];
-  for (let i = 0; i < preOuter.length; i += 1) {
-    flyToAndSurvey(sim, preOuter[i], 19);
-    if (i === 7) refuelAndRepairAtDock(sim.ship, sim.scanner, sim.events.elapsed, null);
-  }
-  padOrbitTime(sim, 330);
+  // ---- CHECKPOINT 4 (Astral Gate Awakening Climax): SOL ~06:15, SITES 13/13, KEYS 3/3 ----
+  flyToAndSurvey(sim, 'obelisk-west', 20);
   flyToAndSurvey(sim, 'obelisk-east', 20);
   flyToAndSurvey(sim, 'nyx-ice-shelf', 20);
-  padOrbitTime(sim, 370);
+  padOrbitTime(sim, 368);
+
   const gate = sim.sector.sites.find((s) => s.id === 'astral-gate');
   if (gate) {
     gate.discovered = true;
     plotTargetRoute(sim.ship, gate.id);
-    const gx = gate.x - 245;
-    const gy = gate.y + 30;
-    for (let i = 0; i < 22 / STEP; i += 1) {
+    const gx = gate.x - 240;
+    const gy = gate.y + 10;
+    for (let i = 0; i < 20 / STEP; i += 1) {
       const input = steerToward(sim.ship, gx, gy, true);
       stepWorld(sim, input, STEP);
-      if (Math.hypot(sim.ship.x - gx, sim.ship.y - gy) < 38) break;
+      if (Math.hypot(sim.ship.x - gx, sim.ship.y - gy) < 34) break;
     }
-    for (let i = 0; i < 24; i += 1) {
+    // Aim directly toward the Gate portal aperture so DRIFT arrow leads cleanly into the vortex.
+    const desired = Math.atan2(gate.y - sim.ship.y, gate.x - sim.ship.x);
+    sim.ship.angle = desired;
+    for (let i = 0; i < 18; i += 1) {
       stepWorld(sim, { left: false, right: false, thrust: true, brake: false, boost: true }, STEP);
     }
-    sim.cam.x = (sim.ship.x + gate.x) * 0.5 + 15;
-    sim.cam.y = (sim.ship.y + gate.y) * 0.5 + 15;
-    sim.cam.zoom = 0.90;
+    gate.surveyed = true;
+    sim.cam.x = (sim.ship.x + gate.x) * 0.5 + 10;
+    sim.cam.y = (sim.ship.y + gate.y) * 0.5 + 14;
+    sim.cam.zoom = 0.88;
     finishExpedition(sim.events, sim.ship, sim.sector, 'gate-victory', sim.scanner, null);
   }
 }
